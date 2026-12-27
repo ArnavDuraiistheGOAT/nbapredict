@@ -66,3 +66,16 @@ The mapper in scripts/map_torvik_to_phase1.py creates data/processed/college_202
 - Retains source class and role labels as metadata only; neither is a clustering feature.
 - Does not use the 13 extra columns or infer their definitions.
 - This export is one season only and includes general player rows, not a verified list of draft prospects. Draft-year and final-pre-draft-season matching is a separate data-join task.
+
+## Historical draft matching
+
+The historical pipeline downloads Torvik player-season rows and NBA Stats DraftHistory picks. A player's NBA draft year is not inferred from the college season. The draft year is assigned only to a manually verified final pre-draft season through `data/draft_match_overrides.csv`.
+
+The candidate file uses exact normalized player-name matches (accent/punctuation/suffix normalization) and looks back up to four college seasons from the draft year. Every candidate requires review of player identity and school. Ambiguous rows and missing candidates remain unassigned. Never use an unreviewed candidate as a confirmed label.
+
+Outputs:
+- `data/processed/college_player_seasons.csv`: all historical Torvik player-seasons, with draft_year blank.
+- `data/processed/draft_match_review.csv`: candidate matches for manual review.
+- `data/processed/college_player_seasons_draft_matched.csv`: same rows with draft_year only on approved final pre-draft seasons.
+
+The NBA draft-history source supplies official NBA person IDs, draft years, and organization fields. It does not itself prove that a similarly named Torvik player is the same person; that is why manual review is required.
