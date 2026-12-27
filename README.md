@@ -24,6 +24,18 @@ Candidate providers include BartTorvik, Sports-Reference, and official school/co
 
 Use one row per player-season, preferably the final pre-draft season. For transfers, aggregate stints by summing totals and recomputing rates from denominators; do not average percentages naïvely.
 
+### Bart Torvik headerless export
+
+Bart Torvik's `getadvstats.php?year=YYYY&csv=1` download is headerless. The first 67 positional columns are mapped using the published hoopR implementation; this repository's 2025 export has 13 additional trailing fields, which are preserved as `extra_01`–`extra_13` and intentionally left unnamed until verified. See the [hoopR field mapping](https://rdrr.io/cran/hoopR/src/R/torvik_player_stats.R).
+
+After uploading the original file to `data/raw/college_2025.csv`, label it with:
+
+~~~bash
+python scripts/label_torvik_csv.py
+~~~
+
+This creates `data/raw/college_2025_labeled.csv`. The labeled file is an inspection/intermediate dataset, **not yet the Phase 1 input**: the Torvik export does not provide all required fields in our canonical schema (notably draft-year and some possession/physical-context fields). Do not guess missing values or rename the labeled file as the canonical input.
+
 ## Sample thresholds and missingness
 
 Defaults are **300 minutes and 10 games**. These are starting noise filters, not universal truths. Run sensitivity checks (e.g., 200/300/500 minutes) and report which prospects are excluded.
