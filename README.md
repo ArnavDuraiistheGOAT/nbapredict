@@ -122,12 +122,16 @@ The feature CSV is intentionally unscaled. The reusable FeaturePreprocessor in s
 
 ~~~text
 data/SCHEMA.md
+data/draft_match_overrides.csv
 scripts/label_torvik_csv.py
 scripts/map_torvik_to_phase1.py
+scripts/build_historical_dataset.py
 scripts/run_phase1.py
 src/draft_archetypes/phase1.py
 src/draft_archetypes/__init__.py
-tests/test_phase1.py\ntests/test_historical_pipeline.py
+tests/test_phase1.py
+tests/test_historical_pipeline.py
+.github/workflows/tests.yml
 requirements.txt
 README.md
 ~~~
