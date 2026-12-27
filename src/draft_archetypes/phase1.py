@@ -9,7 +9,7 @@ from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import RobustScaler, StandardScaler
 
 LOGGER = logging.getLogger("draft_archetypes.phase1")
-REQUIRED = {"player_id", "player_name", "season", "draft_year", "minutes", "games"}
+REQUIRED = {"player_id", "player_name", "season", "minutes", "games"}
 SKILL_FEATURES = [
     "usg_pct", "ast_pct", "tov_pct", "three_pa_rate", "rim_att_rate",
     "ft_rate", "ft_pct", "stl_pct", "blk_pct", "oreb_pct", "dreb_pct",
@@ -44,7 +44,7 @@ def validate_and_clean(raw: pd.DataFrame, min_minutes: float = 300,
     df["player_id"] = df["player_id"].astype(str).str.strip()
     df["player_name"] = df["player_name"].astype(str).str.strip()
     df = df[(df.player_id != "") & (df.player_name != "")]
-    df = df.dropna(subset=["season", "draft_year", "minutes", "games"])
+    df = df.dropna(subset=["season", "minutes", "games"])
     df = df[(df.minutes >= min_minutes) & (df.games >= min_games)]
     dupes = df.duplicated(["player_id", "season"], keep=False)
     if dupes.any():
@@ -54,9 +54,7 @@ def validate_and_clean(raw: pd.DataFrame, min_minutes: float = 300,
     if df.empty:
         raise ValueError("No rows remain after minutes/games thresholds.")
     df["season"] = df["season"].astype(int)
-    df["draft_year"] = df["draft_year"].astype(int)
-    LOGGER.info("Retained %d rows after sample filters.", len(df))
-    return df.sort_values(["draft_year", "player_id"]).reset_index(drop=True)
+    if "draft_year" in df.columns:\n        df["draft_year"] = df["draft_year"].astype("Int64")\n    LOGGER.info("Retained %d rows after sample filters.", len(df))\n    return df.sort_values(["season", "player_id"]).reset_index(drop=True)
 
 def add_per100_features(df: pd.DataFrame) -> pd.DataFrame:
     """Convert totals to per-100 player-possession rates."""
