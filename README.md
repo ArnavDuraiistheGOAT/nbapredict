@@ -1,84 +1,85 @@
-# HoopForecast — NBA Player Performance Predictor
+# Draft Prospect Archetype & Role Projector
 
-HoopForecast is a browser-based machine-learning project that predicts a player's points in a future game using historical game logs. It replaces the previous video-tagging prototype.
+A basketball scouting research project designed to group college prospects by playing style, connect those profiles to historical NBA outcomes, and estimate plausible NBA role distributions—not simplistic "bust/star" labels.
 
-**Live site:** https://arnavduraiisthegoat.github.io/nbapredict/
+**Current scope: Phase 1 only.** The previous NBA points-prediction website has been removed and replaced by a Python data-preparation project. Clustering, NBA outcome mapping, comps, and Streamlit will be built in later phases.
 
-## What it does
+## Five-phase roadmap
 
-1. Imports historical player game logs from a CSV file.
-2. Builds pre-game features using only games that happened before the target game.
-3. Trains a Ridge Regression model in JavaScript.
-4. Evaluates it on the final 20% of examples in chronological order.
-5. Compares its Mean Absolute Error (MAE) with a last-five-games-average baseline.
-6. Produces a next-game points projection for a selected player.
+1. **Data acquisition & feature engineering (current):** source college player-season stats, validate definitions, create possession-normalized features, audit missingness, and prepare preprocessing.
+2. **Dimensionality reduction & clustering:** UMAP plus GMM/HDBSCAN; assess stability and basketball interpretability.
+3. **Time-based validation & role mapping:** fit on 2014–2021 draft classes; evaluate 2022–2025 without fitting transformations on test classes; map training prospects to NBA years 1–3.
+4. **Historical similarity engine:** nearest-neighbor comps with transparent similarity scores and cohort-aware caveats.
+5. **Scout-facing deliverable:** Streamlit + Plotly app and front-office presentation.
 
-All processing happens in your browser. Uploaded files are not sent to a server.
+## Phase 1 features
 
-## Run it
+Creation: usage%, assist%, turnover%, assists/turnovers per 100 possessions. Shooting: 3PA/FGA, FT/FGA, FT%, optional source-defined attempt rates. Rim pressure: rim attempts/FGA (requires shot-location data) and free-throw rate. Defense: steal%, block%, DBPM, steals/blocks per 100. Rebounding: OREB%, DREB%, rebounds per 100. Impact: BPM, OBPM, DBPM. Physical context: age on draft day, height, wingspan. Competition context: adjusted strength-of-schedule/net rating.
 
-Open the GitHub Pages website, upload a CSV, and click **Train machine-learning model**. You can first click **Load demo data** to test the interface. Demo data is synthetic and must not be presented as real NBA data or used as evidence of model accuracy.
+See [data/SCHEMA.md](data/SCHEMA.md) for the exact input schema and column definitions.
 
-## CSV format
+## Data acquisition
 
-Required columns:
+Candidate providers include BartTorvik, Sports-Reference, and official school/conference statistics. NBA outcomes can later be sourced from NBA Stats endpoints / nba_api or other properly licensed sources. Check each provider's terms, rate limits, attribution, and redistribution rules before downloading or committing data. Do not bypass access controls. Keep a provenance manifest recording source, URL, retrieval date, season coverage, and metric definitions.
 
-| Column | Meaning |
-|---|---|
-| `player` | Player name |
-| `game_date` | Game date, preferably YYYY-MM-DD |
-| `points` | Points scored in that game |
+Use one row per player-season, preferably the final pre-draft season. For transfers, aggregate stints by summing totals and recomputing rates from denominators; do not average percentages naïvely.
 
-Optional columns:
+## Sample thresholds and missingness
 
-| Column | Meaning |
-|---|---|
-| `minutes` | Minutes played |
-| `rebounds` | Total rebounds |
-| `assists` | Assists |
-| `opponent_def_rating` | Opponent defensive rating for that game |
-| `is_home` | 1 for home, 0 for away |
+Defaults are **300 minutes and 10 games**. These are starting noise filters, not universal truths. Run sensitivity checks (e.g., 200/300/500 minutes) and report which prospects are excluded.
 
-Use one row per player per game. Include at least 20 valid rows; substantially more historical data is recommended. The model creates a training example only after a player has at least five earlier games.
+- Never invent missing wingspans, ages, rim rates, or advanced metrics.
+- Features missing for more than 45% of the training sample are excluded by the preprocessor; partial missingness is median-imputed with missingness indicators.
+- Audit missingness by draft year and source. Reconcile metric definitions before combining providers.
+- For sparse players, later iterations should include reliability flags or shrinkage rather than treating tiny samples as precise.
 
-## Model details
+## Per-100 possession rates
 
-The features for each target game are:
-- Player's average points over the previous 5 games
-- Player's average points over the previous 10 games
-- Average minutes, rebounds, and assists over the previous 5 games
-- Player's season-to-date scoring average before that game
-- Target game's opponent defensive rating
-- Home/away indicator
-- Days of rest since the player's previous game
+Prefer player possessions while on court. Otherwise estimate player possessions as team possessions × player minutes / team game minutes. Divide counting totals by player possessions and multiply by 100. Do not use per-game totals to compare players from different tempos.
 
-The model is **Ridge Regression** with standardized features and L2 regularization. The implementation solves the regularized least-squares system directly in JavaScript.
+## Age, strength of schedule, and position bias
 
-### Evaluation and leakage prevention
+Keep age and SOS as explicit context features in Phase 1. Do not blindly subtract a fixed amount from every statistic. Any age/SOS adjustment should be fit only on training draft classes with a transparent model, then applied unchanged to later classes. Preserve raw and adjusted values. Never use NBA outcomes to "correct" college features.
 
-Examples are sorted by game date. The earliest 80% are used for training and the latest 20% are held out for testing. The feature vector for a game uses prior games only; the target game's points are never used as an input. The dashboard reports:
-- **Model MAE:** average absolute prediction error on held-out games.
-- **Baseline MAE:** error from predicting the previous five-game scoring average.
-- **RMSE and R²:** additional evaluation metrics.
+Do not feed categorical position labels into clustering: labels vary by source and can force clusters to reproduce conventional position buckets. Retain height/wingspan as physical context, then inspect whether clusters merely separate by size. Later compare skill-only clustering and skill features residualized against height/age, with coefficients fit on training classes only. Do not erase genuine size-dependent skills such as rim protection and rebounding.
 
-A model that does not beat the baseline is not necessarily useful. Report the result honestly. This chronological split is a basic evaluation; the prototype does not yet implement season-aware tuning, player-specific models, injury/lineup data, minutes forecasts, or uncertainty intervals.
+## Install and run
 
-## Important limitations
+Python 3.10+ recommended.
 
-- The site does not automatically download official NBA data. You must provide a CSV with the required columns.
-- The demo dataset is synthetic, not actual player or NBA data.
-- Opponent defensive rating should be supplied as it was known before the game; avoid using information calculated after the target game.
-- Missing optional statistics are treated as zero in rolling averages, so real datasets should ideally include those columns consistently.
-- The model predicts points only and is an experimental learning project, not an official NBA analytics system or betting tool.
+~~~bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python scripts/run_phase1.py --input data/college_player_seasons.csv
+pytest
+~~~
 
-## Suggested next steps
+Outputs:
+- artifacts/phase1/college_features_unscaled.csv
+- artifacts/phase1/phase1_audit.json
 
-1. Import a real, properly sourced multi-season player game-log dataset.
-2. Validate the CSV schema and check for duplicate or missing games.
-3. Evaluate by season and by player, not only with one overall score.
-4. Compare against stronger baselines and add calibrated prediction intervals.
-5. Add team-specific reports after the player model is validated.
+The feature CSV is intentionally unscaled. The reusable FeaturePreprocessor in src/draft_archetypes/phase1.py supports RobustScaler (default) and StandardScaler. Fit it only on training classes (2014–2021 in Phase 3), never on all years before the time split.
 
-## Attribution
+## Research red flags
 
-This repository contains an independent educational analytics project. It is not affiliated with or endorsed by the NBA or any NBA team.
+1. **Leakage:** no NBA outcomes, post-draft stats, or future college seasons in prospect features. Fit imputers/scalers/adjustments on training classes only.
+2. **Survivorship bias:** include drafted players with short/zero NBA careers and undrafted players where feasible. If outcomes only cover drafted players, label the cohort limitation.
+3. **Definition drift:** reconcile BartTorvik, Sports-Reference, and NBA definitions before combining.
+4. **Small-sample noise:** minutes/games floors and reliability flags matter, especially for steals, blocks, and shooting rates.
+5. **Selection bias:** missing combine measurements are not random; audit missingness by year and source.
+6. **Role labels:** define NBA roles from observed responsibilities, not reputation or one box-score statistic.
+
+## Repository structure
+
+~~~text
+data/SCHEMA.md
+scripts/run_phase1.py
+src/draft_archetypes/phase1.py
+src/draft_archetypes/__init__.py
+tests/test_phase1.py
+requirements.txt
+README.md
+~~~
+
+This is an independent educational research project, not an NBA-affiliated scouting product.
