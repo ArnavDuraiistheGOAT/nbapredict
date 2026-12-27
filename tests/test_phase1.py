@@ -45,3 +45,8 @@ def test_torvik_mapping_is_conservative():
     assert np.isclose(row["rim_att_rate"], 0.30)
     assert np.isclose(row["ft_rate"], 0.40)
     assert row["height_in"] == 79
+    # The main Phase 1 pipeline must retain valid player-seasons with unknown draft year.
+    features = build_feature_table(mapped)
+    assert len(features) == 1
+    assert pd.isna(features.loc[0, "draft_year"])
+    assert features.loc[0, "minutes_estimated"]
