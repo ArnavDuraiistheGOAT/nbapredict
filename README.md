@@ -100,6 +100,8 @@ The feature CSV is intentionally unscaled. The reusable FeaturePreprocessor in s
 
 ~~~text
 data/SCHEMA.md
+scripts/label_torvik_csv.py
+scripts/map_torvik_to_phase1.py
 scripts/run_phase1.py
 src/draft_archetypes/phase1.py
 src/draft_archetypes/__init__.py
