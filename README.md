@@ -34,7 +34,21 @@ After uploading the original file to `data/raw/college_2025.csv`, label it with:
 python scripts/label_torvik_csv.py
 ~~~
 
-This creates `data/raw/college_2025_labeled.csv`. The labeled file is an inspection/intermediate dataset, **not yet the Phase 1 input**: the Torvik export does not provide all required fields in our canonical schema (notably draft-year and some possession/physical-context fields). Do not guess missing values or rename the labeled file as the canonical input.
+This creates `data/raw/college_2025_labeled.csv`. Map it into the standardized Phase 1 format with:
+
+~~~bash
+python scripts/map_torvik_to_phase1.py
+~~~
+
+This creates `data/processed/college_2025_phase1.csv`. The mapper uses only documented fields, converts percentage-point rates to proportions, derives attempt rates from attempts, converts height to inches, and estimates total minutes as minutes per game × games (with an explicit flag). It leaves draft_year and unavailable age, wingspan, SOS, and possession fields missing. It does not use the 13 unverified extra columns or treat the provider's role label as a model feature.
+
+Run the Phase 1 audit on this standardized file with:
+
+~~~bash
+python scripts/run_phase1.py --input data/processed/college_2025_phase1.csv
+~~~
+
+The 2025 file is still a one-season player dataset, not a verified draft-prospect cohort. Draft-year matching and identifying each player's final pre-draft season require a separate verified NBA draft data join. Do not assume every player's draft year is season + 1.
 
 ## Sample thresholds and missingness
 
@@ -63,7 +77,7 @@ Python 3.10+ recommended.
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-python scripts/run_phase1.py --input data/college_player_seasons.csv
+python scripts/run_phase1.py --input data/processed/college_2025_phase1.csv
 pytest
 ~~~
 
