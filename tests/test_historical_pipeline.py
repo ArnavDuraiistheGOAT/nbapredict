@@ -8,6 +8,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from build_historical_dataset import (
     apply_approved_overrides,
+    aggregate_player_team_stints,
     build_match_candidates,
     normalize_name,
 )
@@ -97,3 +98,31 @@ def test_unapproved_override_does_not_assign_draft_year(tmp_path):
     }]).to_csv(overrides, index=False)
     result = apply_approved_overrides(college, overrides)
     assert result["draft_year"].isna().all()
+
+
+def test_multi_team_stints_are_combined_without_averaging_attempt_rates():
+    raw = pd.DataFrame([
+        {
+            "player_id": "p1", "year": 2024, "player_name": "Transfer Player",
+            "team": "School A", "conf": "A", "games": 10, "minutes": 20,
+            "ftm": 10, "fta": 20, "two_pm": 20, "two_pa": 40,
+            "three_pm": 5, "three_pa": 20, "usage": 20,
+        },
+        {
+            "player_id": "p1", "year": 2024, "player_name": "Transfer Player",
+            "team": "School B", "conf": "B", "games": 10, "minutes": 30,
+            "ftm": 20, "fta": 20, "two_pm": 30, "two_pa": 40,
+            "three_pm": 10, "three_pa": 20, "usage": 30,
+        },
+    ])
+    combined = aggregate_player_team_stints(raw)
+    assert len(combined) == 1
+    row = combined.iloc[0]
+    assert row["games"] == 20
+    assert row["minutes"] == 25
+    assert row["fta"] == 40
+    assert row["ftm"] == 30
+    assert row["ft_pct"] == 0.75
+    assert row["two_pa"] == 80
+    assert row["three_pa"] == 40
+    assert set(row["team"].split(" / ")) == {"School A", "School B"}
