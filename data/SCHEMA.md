@@ -2,6 +2,8 @@
 
 One row per **player-season**, preferably the final pre-draft season. Multi-team stints must be aggregated upstream by summing totals and recomputing rates from denominators.
 
+Not every college player-season can be assigned to an NBA draft class at ingestion time. Keep draft_year nullable rather than assuming season + 1; later join verified draft records and identify each player's final pre-draft season. The current Torvik 2025 mapper estimates total minutes as minutes per game × games and flags the estimate.
+
 ## Required identity and sample fields
 
 | Column | Type | Definition |
@@ -9,8 +11,8 @@ One row per **player-season**, preferably the final pre-draft season. Multi-team
 | player_id | string | Stable source ID; not player name |
 | player_name | string | Display name |
 | season | integer | College season ending year |
-| draft_year | integer | NBA draft year |
-| minutes | numeric | Total minutes |
+| draft_year | nullable integer | NBA draft year; may be blank until matched to a verified draft/outcome source |
+| minutes | numeric | Total minutes. If estimated from minutes per game × games, document that estimate and retain the source minutes-per-game field. |
 | games | integer | Games played |
 
 ## Core skill features
@@ -51,3 +53,16 @@ Preferred exposure field: player_possessions. If unavailable, provide team_posse
 - Convert all percentage metrics to one convention (preferably 0–1) before combining sources. Derived attempt rates are 0–1.
 - Use one consistent provider/definition across draft classes.
 - Preserve raw columns; never overwrite source data with adjusted values.
+
+## Current Bart Torvik 2025 mapping
+
+The mapper in scripts/map_torvik_to_phase1.py creates data/processed/college_2025_phase1.csv from data/raw/college_2025_labeled.csv.
+
+- Converts Torvik percentage-point rates to 0–1 proportions; FT% is already represented as a 0–1 value in this export.
+- Derives 3PA/FGA, rim attempts/FGA, and FTA/FGA from documented attempt counts.
+- Converts height strings such as 6-4 to inches.
+- Estimates total minutes as minutes per game × games and sets minutes_estimated=true.
+- Leaves draft_year, age, wingspan, SOS, and possession-normalized counting rates missing when they are not provided.
+- Retains source class and role labels as metadata only; neither is a clustering feature.
+- Does not use the 13 extra columns or infer their definitions.
+- This export is one season only and includes general player rows, not a verified list of draft prospects. Draft-year and final-pre-draft-season matching is a separate data-join task.
