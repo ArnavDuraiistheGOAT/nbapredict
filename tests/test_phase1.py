@@ -3,7 +3,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from draft_archetypes.phase1 import build_feature_table, FeaturePreprocessor, validate_and_clean\nfrom scripts.map_torvik_to_phase1 import map_torvik_to_phase1
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from draft_archetypes.phase1 import build_feature_table, FeaturePreprocessor, validate_and_clean
+from scripts.map_torvik_to_phase1 import map_torvik_to_phase1
 
 def sample_data(n=24):
     rows=[]
