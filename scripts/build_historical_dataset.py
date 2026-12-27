@@ -184,7 +184,7 @@ def aggregate_player_team_stints(raw: pd.DataFrame) -> pd.DataFrame:
             ("mid_made", "mid_attempts", "mid_pct"),
             ("dunks_made", "dunks_attempts", "dunks_pct"),
         ]:
-            if count_col in first and attempt_col in first and pct_col in first:
+            if count_col in first and attempt_col in first:
                 attempts = first[attempt_col]
                 first[pct_col] = first[count_col] / attempts if pd.notna(attempts) and attempts > 0 else pd.NA
         for column in ("team", "conf"):
