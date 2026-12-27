@@ -50,6 +50,28 @@ python scripts/run_phase1.py --input data/processed/college_2025_phase1.csv
 
 The 2025 file is still a one-season player dataset, not a verified draft-prospect cohort. Draft-year matching and identifying each player's final pre-draft season require a separate verified NBA draft data join. Do not assume every player's draft year is season + 1.
 
+### Historical seasons and NBA draft matching
+
+The historical ingestion pipeline downloads the documented Bart Torvik player CSV for each season (default 2010–2025) and the NBA Stats DraftHistory endpoint. Torvik's published `getadvstats.php` layout has 67 documented positional fields from 2010 onward; any trailing fields are retained as `extra_NN` and ignored by the mapper. Sources: [hoopR Torvik field mapping](https://rdrr.io/cran/hoopR/src/R/torvik_player_stats.R) and [NBA Stats DraftHistory endpoint schema](https://github.com/swar/nba_api/blob/master/docs/nba_api/stats/endpoints/drafthistory.md).
+
+Run from the repository root:
+
+~~~bash
+python scripts/build_historical_dataset.py --start-year 2010 --end-year 2025
+~~~
+
+The script writes:
+- `data/raw/torvik/torvik_YYYY_labeled.csv`: one cached raw season export per year.
+- `data/raw/nba_draft_history.csv`: NBA draft picks and their NBA person IDs.
+- `data/processed/college_player_seasons.csv`: standardized player-season rows across all downloaded years.
+- `data/processed/draft_match_review.csv`: exact-name match candidates for each draft pick.
+- `data/processed/college_player_seasons_draft_matched.csv`: same college data with draft_year populated only for manually approved matches.
+- `data/draft_match_overrides.csv`: manual approval file.
+
+**Matching is deliberately conservative.** Names are normalized for accents, punctuation, and common suffixes, then matched exactly. The candidate generator looks for the latest Torvik season from draft year back through the prior four seasons. Every candidate still requires human review against the college/school and player identity; the script never auto-assigns draft_year. To approve a match, fill in `nba_person_id`, `draft_year`, `torvik_player_id`, and `season` in `data/draft_match_overrides.csv`, set `approved` to `yes`, and rerun the pipeline. Approved person IDs and draft years are checked against the NBA draft-history download.
+
+The NBA Stats endpoint can occasionally rate-limit or block automated requests. If it fails, rerun later; do not replace the source with unverified scraped data. The downloader caches successful Torvik seasons locally, so subsequent runs skip already-downloaded years. Check provider terms and attribution requirements before redistributing raw downloads.
+
 ## Sample thresholds and missingness
 
 Defaults are **300 minutes and 10 games**. These are starting noise filters, not universal truths. Run sensitivity checks (e.g., 200/300/500 minutes) and report which prospects are excluded.
@@ -105,7 +127,7 @@ scripts/map_torvik_to_phase1.py
 scripts/run_phase1.py
 src/draft_archetypes/phase1.py
 src/draft_archetypes/__init__.py
-tests/test_phase1.py
+tests/test_phase1.py\ntests/test_historical_pipeline.py
 requirements.txt
 README.md
 ~~~
