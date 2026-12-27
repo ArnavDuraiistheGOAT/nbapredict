@@ -1,0 +1,313 @@
+"""Download historical Torvik player seasons and build draft-match review files.
+
+Run from the repository root:
+    python scripts/build_historical_dataset.py --start-year 2010 --end-year 2025
+
+Torvik's CSV is headerless. The first 67 columns follow the documented hoopR
+mapping; trailing fields are retained as extra_NN and never used as features.
+NBA draft picks are downloaded from the NBA Stats DraftHistory endpoint.
+Name matches are suggestions only: no draft_year is assigned without an
+explicit approved row in data/draft_match_overrides.csv.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import io
+import re
+import time
+import unicodedata
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+import pandas as pd
+from map_torvik_to_phase1 import map_torvik_to_phase1
+
+ROOT = Path(__file__).resolve().parents[1]
+TORVIK_URL = "https://barttorvik.com/getadvstats.php?year={year}&csv=1"
+NBA_DRAFT_URL = (
+    "https://stats.nba.com/stats/drafthistory?"
+    "College=&LeagueID=00&OverallPick=&RoundNum=&RoundPick=&Season=&TeamID=&TopX="
+)
+TORVIK_COLUMNS = [
+    "player_name", "team", "conf", "games", "min_pct", "o_rtg", "usage",
+    "e_fg", "ts_pct", "orb_pct", "drb_pct", "ast_pct", "to_pct", "ftm",
+    "fta", "ft_pct", "two_pm", "two_pa", "two_p_pct", "three_pm",
+    "three_pa", "three_p_pct", "blk_pct", "stl_pct", "ftr", "class",
+    "height", "number", "porpag", "adj_oe", "pfr", "year", "player_id",
+    "hometown", "rec_rank", "ast_to", "rim_made", "rim_attempts",
+    "mid_made", "mid_attempts", "rim_pct", "mid_pct", "dunks_made",
+    "dunks_attempts", "dunks_pct", "pick", "drtg", "adrtg", "dporpag",
+    "stops", "bpm", "obpm", "dbpm", "gbpm", "minutes", "ogbpm", "dgbpm",
+    "oreb", "dreb", "treb", "ast", "stl", "blk", "pts", "role", "threat",
+    "recruit_date",
+]
+SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
+
+
+def fetch_text(url: str, timeout: int = 45, retries: int = 3) -> str:
+    headers = {
+        "User-Agent": "Mozilla/5.0 (compatible; DraftArchetypesResearch/1.0)",
+        "Accept": "text/csv,application/json,text/plain,*/*",
+        "Referer": "https://barttorvik.com/",
+    }
+    last_error = None
+    for attempt in range(retries):
+        try:
+            request = Request(url, headers=headers)
+            with urlopen(request, timeout=timeout) as response:
+                body = response.read().decode("utf-8-sig")
+            if not body.strip():
+                raise ValueError(f"Empty response from {url}")
+            if body.lstrip().lower().startswith(("<!doctype html", "<html")):
+                raise ValueError(f"Received an HTML page instead of data from {url}")
+            return body
+        except (HTTPError, URLError, TimeoutError, ValueError) as exc:
+            last_error = exc
+            if attempt + 1 < retries:
+                time.sleep(2 ** attempt)
+    raise RuntimeError(f"Could not download {url}: {last_error}") from last_error
+
+
+def parse_torvik_csv(text: str, year: int) -> pd.DataFrame:
+    rows = [row for row in csv.reader(io.StringIO(text)) if row]
+    if not rows:
+        raise ValueError(f"No player rows returned for Torvik season {year}")
+    widths = {len(row) for row in rows}
+    if len(widths) != 1:
+        raise ValueError(f"Torvik {year} has inconsistent row widths: {sorted(widths)}")
+    width = widths.pop()
+    if width < len(TORVIK_COLUMNS):
+        raise ValueError(
+            f"Torvik {year} returned {width} columns; expected at least "
+            f"{len(TORVIK_COLUMNS)}. The provider layout may have changed."
+        )
+    columns = TORVIK_COLUMNS + [
+        f"extra_{index:02d}" for index in range(1, width - len(TORVIK_COLUMNS) + 1)
+    ]
+    frame = pd.DataFrame(rows, columns=columns)
+    frame["download_season"] = year
+    return frame
+
+
+def download_torvik_seasons(start_year: int, end_year: int, raw_dir: Path) -> list[pd.DataFrame]:
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    frames = []
+    for year in range(start_year, end_year + 1):
+        output = raw_dir / f"torvik_{year}_labeled.csv"
+        if year == 2025:
+            existing_2025 = ROOT / "data/raw/college_2025_labeled.csv"
+            if existing_2025.exists():
+                frame = pd.read_csv(existing_2025, dtype=str)
+                if "player_name" not in frame.columns or "player_id" not in frame.columns:
+                    raise ValueError("Existing 2025 labeled CSV does not have expected headers.")
+                frame["download_season"] = year
+                frame.to_csv(output, index=False)
+                frames.append(frame)
+                print(f"Reused existing 2025 upload: {len(frame):,} rows")
+                continue
+        if output.exists():
+            frame = pd.read_csv(output, dtype=str)
+            if "player_name" in frame.columns and "player_id" in frame.columns:
+                frames.append(frame)
+                print(f"Using cached Torvik {year}: {len(frame):,} rows")
+                continue
+        text = fetch_text(TORVIK_URL.format(year=year))
+        frame = parse_torvik_csv(text, year)
+        frame.to_csv(output, index=False)
+        frames.append(frame)
+        print(f"Downloaded Torvik {year}: {len(frame):,} rows")
+        time.sleep(1.0)
+    return frames
+
+
+def normalize_name(value: object) -> str:
+    value = unicodedata.normalize("NFKD", str(value or ""))
+    value = "".join(ch for ch in value if not unicodedata.combining(ch))
+    value = re.sub(r"[^a-zA-Z0-9 ]", " ", value).lower()
+    tokens = value.split()
+    while tokens and tokens[-1] in SUFFIXES:
+        tokens.pop()
+    return " ".join(tokens)
+
+
+def load_nba_draft_history(output: Path) -> pd.DataFrame:
+    # NBA Stats endpoint requires browser-like request headers.
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120 Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+        "Referer": "https://www.nba.com/",
+        "Origin": "https://www.nba.com",
+    }
+    request = Request(NBA_DRAFT_URL, headers=headers)
+    try:
+        with urlopen(request, timeout=60) as response:
+            payload = response.read().decode("utf-8")
+    except Exception as exc:
+        raise RuntimeError(
+            "NBA Stats DraftHistory download failed. Try again later; the endpoint "
+            "may temporarily block automated requests. No draft matches were created."
+        ) from exc
+
+    import json
+    data = json.loads(payload)
+    result_sets = data.get("resultSets") or data.get("resultSet")
+    if isinstance(result_sets, dict):
+        result_sets = [result_sets]
+    if not result_sets:
+        raise ValueError("NBA Stats response did not contain resultSets/resultSet.")
+    draft_set = next(
+        (item for item in result_sets if item.get("name", "").lower() == "drafthistory"),
+        result_sets[0],
+    )
+    frame = pd.DataFrame(draft_set["rowSet"], columns=draft_set["headers"])
+    frame["draft_year"] = frame["SEASON"].astype(str).str.extract(r"(\d{4})")[0].astype("Int64")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    frame.to_csv(output, index=False)
+    return frame
+
+
+def build_match_candidates(draft: pd.DataFrame, college: pd.DataFrame) -> pd.DataFrame:
+    """Build exact-normalized-name candidate rows; never silently approve matches."""
+    college = college.copy()
+    college["normalized_name"] = college["player_name"].map(normalize_name)
+    college["season"] = pd.to_numeric(college["season"], errors="coerce")
+    draft = draft.copy()
+    draft["normalized_name"] = draft["PLAYER_NAME"].map(normalize_name)
+    draft["draft_year"] = pd.to_numeric(draft["draft_year"], errors="coerce")
+
+    output = []
+    for pick in draft.to_dict("records"):
+        draft_year = pick.get("draft_year")
+        name = pick.get("normalized_name", "")
+        if not name or pd.isna(draft_year):
+            output.append({
+                "nba_person_id": pick.get("PERSON_ID"),
+                "draft_year": draft_year,
+                "nba_player_name": pick.get("PLAYER_NAME"),
+                "college_organization": pick.get("ORGANIZATION"),
+                "torvik_player_id": pd.NA,
+                "college_player_name": pd.NA,
+                "college_team": pd.NA,
+                "college_season": pd.NA,
+                "candidate_status": "no_exact_name_match",
+                "requires_manual_review": True,
+            })
+            continue
+        candidates = college[
+            (college["normalized_name"] == name)
+            & (college["season"] <= draft_year)
+            & (college["season"] >= draft_year - 4)
+        ].copy()
+        if candidates.empty:
+            output.append({
+                "nba_person_id": pick.get("PERSON_ID"),
+                "draft_year": int(draft_year),
+                "nba_player_name": pick.get("PLAYER_NAME"),
+                "college_organization": pick.get("ORGANIZATION"),
+                "torvik_player_id": pd.NA,
+                "college_player_name": pd.NA,
+                "college_team": pd.NA,
+                "college_season": pd.NA,
+                "candidate_status": "no_exact_name_match_in_4_year_window",
+                "requires_manual_review": True,
+            })
+            continue
+        latest = candidates["season"].max()
+        latest_candidates = candidates[candidates["season"] == latest]
+        status = (
+            "single_exact_name_candidate_review"
+            if len(latest_candidates) == 1
+            else "ambiguous_multiple_rows_same_latest_season"
+        )
+        for candidate in latest_candidates.to_dict("records"):
+            output.append({
+                "nba_person_id": pick.get("PERSON_ID"),
+                "draft_year": int(draft_year),
+                "nba_player_name": pick.get("PLAYER_NAME"),
+                "college_organization": pick.get("ORGANIZATION"),
+                "torvik_player_id": candidate.get("player_id"),
+                "college_player_name": candidate.get("player_name"),
+                "college_team": candidate.get("team"),
+                "college_season": int(latest),
+                "candidate_status": status,
+                "requires_manual_review": True,
+            })
+    return pd.DataFrame(output)
+
+
+def apply_approved_overrides(
+    college: pd.DataFrame, overrides_path: Path
+) -> pd.DataFrame:
+    required = [
+        "nba_person_id", "draft_year", "torvik_player_id", "season", "approved", "notes"
+    ]
+    if not overrides_path.exists():
+        overrides_path.parent.mkdir(parents=True, exist_ok=True)
+        pd.DataFrame(columns=required).to_csv(overrides_path, index=False)
+    overrides = pd.read_csv(overrides_path, dtype=str)
+    if overrides.empty:
+        result = college.copy()
+        result["draft_year"] = pd.NA
+        return result
+    approved = overrides[
+        overrides["approved"].astype(str).str.strip().str.lower().isin({"1", "true", "yes", "y"})
+    ].copy()
+    result = college.copy()
+    result["draft_year"] = pd.NA
+    for row in approved.to_dict("records"):
+        mask = (
+            (result["player_id"].astype(str) == str(row["torvik_player_id"]))
+            & (pd.to_numeric(result["season"], errors="coerce") == int(row["season"]))
+        )
+        if not mask.any():
+            raise ValueError(
+                f"Approved override references missing Torvik player-season: "
+                f"{row['torvik_player_id']} / {row['season']}"
+            )
+        result.loc[mask, "draft_year"] = int(row["draft_year"])
+    return result
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--start-year", type=int, default=2010)
+    parser.add_argument("--end-year", type=int, default=2025)
+    args = parser.parse_args()
+    if args.start_year < 2010 or args.end_year < args.start_year:
+        raise ValueError("Use start-year >= 2010 and end-year >= start-year.")
+
+    raw_dir = ROOT / "data/raw/torvik"
+    processed_dir = ROOT / "data/processed"
+    processed_dir.mkdir(parents=True, exist_ok=True)
+    frames = download_torvik_seasons(args.start_year, args.end_year, raw_dir)
+
+    mapped_frames = []
+    for frame in frames:
+        mapped = map_torvik_to_phase1(frame)
+        mapped["source"] = "Bart Torvik getadvstats.php"
+        mapped_frames.append(mapped)
+    college = pd.concat(mapped_frames, ignore_index=True)
+    college["season"] = pd.to_numeric(college["season"], errors="coerce").astype("Int64")
+    college.to_csv(processed_dir / "college_player_seasons.csv", index=False)
+    print(f"Saved {len(college):,} standardized player-season rows.")
+
+    draft = load_nba_draft_history(ROOT / "data/raw/nba_draft_history.csv")
+    print(f"Downloaded {len(draft):,} NBA draft records.")
+    candidates = build_match_candidates(draft, college)
+    candidates.to_csv(processed_dir / "draft_match_review.csv", index=False)
+    matched = apply_approved_overrides(
+        college, ROOT / "data/draft_match_overrides.csv"
+    )
+    matched.to_csv(processed_dir / "college_player_seasons_draft_matched.csv", index=False)
+
+    print(f"Draft-match review rows: {len(candidates):,}")
+    print("No matches were auto-approved. Review draft_match_review.csv and")
+    print("enter confirmed rows in data/draft_match_overrides.csv, then rerun.")
+    print("Draft-year assignments currently approved:",
+          int(matched["draft_year"].notna().sum()))
+
+
+if __name__ == "__main__":
+    main()
