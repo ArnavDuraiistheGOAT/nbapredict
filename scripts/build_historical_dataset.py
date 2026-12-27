@@ -122,6 +122,79 @@ def download_torvik_seasons(start_year: int, end_year: int, raw_dir: Path) -> li
     return frames
 
 
+def aggregate_player_team_stints(raw: pd.DataFrame) -> pd.DataFrame:
+    """Combine duplicate Torvik team stints into one player-season conservatively.
+
+    Counting totals are summed, minutes/game is reconstructed from estimated
+    total minutes, and advanced rates are minutes-weighted. Shooting percentages
+    with makes/attempts are recomputed from summed counts where possible.
+    """
+    df = raw.copy()
+    df.columns = [str(column).strip().lower() for column in df.columns]
+    if not {"player_id", "year"}.issubset(df.columns):
+        raise ValueError("Torvik rows need player_id and year to aggregate stints.")
+    df = df.drop_duplicates()
+    numeric = [
+        "games", "minutes", "ftm", "fta", "two_pm", "two_pa", "three_pm",
+        "three_pa", "rim_made", "rim_attempts", "mid_made", "mid_attempts",
+        "dunks_made", "dunks_attempts", "oreb", "dreb", "treb", "ast", "stl",
+        "blk", "pts",
+    ]
+    rate_columns = [
+        "min_pct", "o_rtg", "usage", "e_fg", "ts_pct", "orb_pct", "drb_pct",
+        "ast_pct", "to_pct", "blk_pct", "stl_pct", "ftr", "porpag", "adj_oe",
+        "pfr", "rec_rank", "ast_to", "rim_pct", "mid_pct", "dunks_pct", "drtg",
+        "adrtg", "dporpag", "stops", "bpm", "obpm", "dbpm", "gbpm", "ogbpm",
+        "dgbpm", "threat",
+    ]
+    for column in numeric + rate_columns:
+        if column in df.columns:
+            df[column] = pd.to_numeric(df[column], errors="coerce")
+
+    groups = []
+    for _, group in df.groupby(["player_id", "year"], dropna=False, sort=False):
+        if len(group) == 1:
+            groups.append(group.iloc[0].to_dict())
+            continue
+        first = group.iloc[0].to_dict()
+        total_games = group["games"].sum(min_count=1) if "games" in group else pd.NA
+        estimated_minutes = (
+            (group["minutes"] * group["games"]).sum(min_count=1)
+            if {"minutes", "games"}.issubset(group.columns) else pd.NA
+        )
+        if "games" in group:
+            first["games"] = total_games
+        if pd.notna(total_games) and total_games > 0 and pd.notna(estimated_minutes):
+            first["minutes"] = estimated_minutes / total_games
+        for column in numeric:
+            if column in group.columns and column not in {"games", "minutes"}:
+                first[column] = group[column].sum(min_count=1)
+        if pd.notna(estimated_minutes) and estimated_minutes > 0:
+            for column in rate_columns:
+                if column in group.columns:
+                    valid = group[column].notna() & group["minutes"].notna() & group["games"].notna()
+                    weights = group.loc[valid, "minutes"] * group.loc[valid, "games"]
+                    if weights.sum() > 0:
+                        first[column] = (group.loc[valid, column] * weights).sum() / weights.sum()
+        for count_col, attempt_col, pct_col in [
+            ("ftm", "fta", "ft_pct"),
+            ("two_pm", "two_pa", "two_p_pct"),
+            ("three_pm", "three_pa", "three_p_pct"),
+            ("rim_made", "rim_attempts", "rim_pct"),
+            ("mid_made", "mid_attempts", "mid_pct"),
+            ("dunks_made", "dunks_attempts", "dunks_pct"),
+        ]:
+            if count_col in first and attempt_col in first and pct_col in first:
+                attempts = first[attempt_col]
+                first[pct_col] = first[count_col] / attempts if pd.notna(attempts) and attempts > 0 else pd.NA
+        for column in ("team", "conf"):
+            if column in group.columns:
+                values = sorted({str(value).strip() for value in group[column].dropna() if str(value).strip()})
+                first[column] = " / ".join(values)
+        groups.append(first)
+    return pd.DataFrame(groups).reset_index(drop=True)
+
+
 def normalize_name(value: object) -> str:
     value = unicodedata.normalize("NFKD", str(value or ""))
     value = "".join(ch for ch in value if not unicodedata.combining(ch))
@@ -299,7 +372,8 @@ def main() -> None:
 
     mapped_frames = []
     for frame in frames:
-        mapped = map_torvik_to_phase1(frame)
+        aggregated = aggregate_player_team_stints(frame)
+        mapped = map_torvik_to_phase1(aggregated)
         mapped["source"] = "Bart Torvik getadvstats.php"
         mapped_frames.append(mapped)
     college = pd.concat(mapped_frames, ignore_index=True)
