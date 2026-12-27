@@ -54,7 +54,10 @@ def validate_and_clean(raw: pd.DataFrame, min_minutes: float = 300,
     if df.empty:
         raise ValueError("No rows remain after minutes/games thresholds.")
     df["season"] = df["season"].astype(int)
-    if "draft_year" in df.columns:\n        df["draft_year"] = df["draft_year"].astype("Int64")\n    LOGGER.info("Retained %d rows after sample filters.", len(df))\n    return df.sort_values(["season", "player_id"]).reset_index(drop=True)
+    if "draft_year" in df.columns:
+        df["draft_year"] = df["draft_year"].astype("Int64")
+    LOGGER.info("Retained %d rows after sample filters.", len(df))
+    return df.sort_values(["season", "player_id"]).reset_index(drop=True)
 
 def add_per100_features(df: pd.DataFrame) -> pd.DataFrame:
     """Convert totals to per-100 player-possession rates."""
@@ -163,7 +166,7 @@ def main() -> None:
     features.to_csv(out / "college_features_unscaled.csv", index=False)
     cols = [c for c in MODEL_FEATURES if c in features and features[c].notna().any()]
     audit = {"rows": len(features), "players": int(features.player_id.nunique()),
-             "draft_classes": sorted(features.draft_year.unique().astype(int).tolist()),
+             "draft_classes": sorted(features.draft_year.dropna().astype(int).unique().tolist()) if "draft_year" in features else [],
              "features": cols, "missing_fraction": features[cols].isna().mean().round(4).to_dict(),
              "filters": {"min_minutes": args.min_minutes, "min_games": args.min_games},
              "scaling": "Not fitted on all data. Phase 3 fits only on 2014-2021 classes."}
