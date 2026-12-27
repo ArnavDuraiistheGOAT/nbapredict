@@ -1,23 +1,201 @@
-const DATA_URLS=["https://www.boxscorelab.com/downloads/2026-27-team-game-results.csv","https://www.boxscorelab.com/downloads/2025-26-team-game-results.csv","https://www.boxscorelab.com/downloads/2024-25-team-game-results.csv","https://www.boxscorelab.com/downloads/2023-24-team-game-results.csv","https://www.boxscorelab.com/downloads/2022-23-team-game-results.csv"];
-const TEAMS=[["ATL","Atlanta Hawks"],["BOS","Boston Celtics"],["BKN","Brooklyn Nets"],["CHA","Charlotte Hornets"],["CHI","Chicago Bulls"],["CLE","Cleveland Cavaliers"],["DAL","Dallas Mavericks"],["DEN","Denver Nuggets"],["DET","Detroit Pistons"],["GSW","Golden State Warriors"],["HOU","Houston Rockets"],["IND","Indiana Pacers"],["LAC","LA Clippers"],["LAL","Los Angeles Lakers"],["MEM","Memphis Grizzlies"],["MIA","Miami Heat"],["MIL","Milwaukee Bucks"],["MIN","Minnesota Timberwolves"],["NOP","New Orleans Pelicans"],["NYK","New York Knicks"],["OKC","Oklahoma City Thunder"],["ORL","Orlando Magic"],["PHI","Philadelphia 76ers"],["PHX","Phoenix Suns"],["POR","Portland Trail Blazers"],["SAC","Sacramento Kings"],["SAS","San Antonio Spurs"],["TOR","Toronto Raptors"],["UTA","Utah Jazz"],["WAS","Washington Wizards"]];
-const $=id=>document.getElementById(id),norm=s=>String(s??"").toLowerCase().replace(/[^a-z0-9]/g,"");let historyRows=[],events=[],activeTeam="A",videoObjectUrl=null;
-function parseCSV(text){const rows=[];let row=[],cell="",quoted=false;for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'&&quoted&&text[i+1]==='"'){cell+='"';i++}else if(c==='"'){quoted=!quoted}else if(c===","&&!quoted){row.push(cell);cell=""}else if((c==="\n"||c==="\r")&&!quoted){if(c==="\r"&&text[i+1]==="\n")i++;row.push(cell);if(row.some(v=>v!==""))rows.push(row);row=[];cell=""}else cell+=c}row.push(cell);if(row.some(v=>v!==""))rows.push(row);if(!rows.length)return[];const headers=rows.shift().map(norm);return rows.map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]??""])));}
-function field(row,names){for(const n of names){const k=norm(n);if(row[k]!==undefined&&row[k]!==""&&row[k]!==null){const v=Number(String(row[k]).replace("%",""));if(Number.isFinite(v))return v}}return NaN}
-function textField(row,names){for(const n of names){const v=row[norm(n)];if(v!==undefined&&v!=="")return String(v)}return""}
-function rateField(row,names){const v=field(row,names);return Number.isFinite(v)?(v>1?v/100:v):NaN}
-function teamCode(row){const raw=textField(row,["team_abbreviation","team_abbr","team","team_name","team_code","team_tricode","abbr"]);const direct=TEAMS.find(t=>t[0]===raw.toUpperCase());if(direct)return direct[0];const match=TEAMS.find(t=>t[1].toLowerCase()===raw.toLowerCase());return match?.[0]||raw.toUpperCase()}
-function metricsFromRow(r){const fga=field(r,["fga","field_goals_attempted","fg_attempted"]),threes=field(r,["fg3a","3pa","three_point_attempts","fg3_attempted"]),fta=field(r,["fta","free_throws_attempted"]),tov=field(r,["tov","turnovers"]),oreb=field(r,["oreb","offensive_rebounds"]),oppDreb=field(r,["opp_dreb","opponent_defensive_rebounds","opponent_dreb"]),pts=field(r,["pts","points","points_scored"]),poss=field(r,["poss","possessions","poss_est","estimated_possessions"]);const pe=Number.isFinite(poss)?poss:(Number.isFinite(fga)&&Number.isFinite(fta)&&Number.isFinite(tov)&&Number.isFinite(oreb)?fga+.44*fta-oreb+tov:NaN);return{threeRate:Number.isFinite(rateField(r,["three_par","3par","fg3a_rate"]))?rateField(r,["three_par","3par","fg3a_rate"]):(Number.isFinite(fga)&&fga>0&&Number.isFinite(threes)?threes/fga:NaN),tovRate:Number.isFinite(rateField(r,["tov_pct","tov_rate"]))?rateField(r,["tov_pct","tov_rate"]):(Number.isFinite(pe)&&pe>0&&Number.isFinite(tov)?tov/pe:NaN),ftRate:Number.isFinite(rateField(r,["ftr","ft_rate","free_throw_rate"]))?rateField(r,["ftr","ft_rate","free_throw_rate"]):(Number.isFinite(fga)&&fga>0&&Number.isFinite(fta)?fta/fga:NaN),orbRate:Number.isFinite(rateField(r,["orb_pct","orb_rate"]))?rateField(r,["orb_pct","orb_rate"]):(Number.isFinite(oreb)&&Number.isFinite(oppDreb)&&oreb+oppDreb>0?oreb/(oreb+oppDreb):NaN),ppp:Number.isFinite(pe)&&pe>0&&Number.isFinite(pts)?pts/pe:NaN,poss:pe,pts,fga,threes,fta,tov,oreb}}
-const SIGNALS=[{key:"threeRate",label:"3-point attempt rate",short:"3PA RATE",format:v=>(v*100).toFixed(1)+"%"},{key:"tovRate",label:"Turnover rate",short:"TURNOVER RATE",format:v=>(v*100).toFixed(1)+"%"},{key:"ftRate",label:"Free-throw rate",short:"FREE-THROW RATE",format:v=>(v*100).toFixed(1)+"%"}];
-function mean(a){return a.reduce((x,y)=>x+y,0)/a.length}function std(a){if(a.length<2)return 0;const m=mean(a);return Math.sqrt(a.reduce((s,x)=>s+(x-m)**2,0)/(a.length-1))}
-function getBaseline(code,key){const n=Number($("seasonCount").value),vals=historyRows.filter(r=>r.code===code&&r.seasonRank<=n).map(r=>r.metrics[key]).filter(Number.isFinite);return vals.length?{avg:mean(vals),sd:std(vals),n:vals.length}:null}
-function fillTeams(){for(const id of["teamA","teamB"])$(id).innerHTML=TEAMS.map(t=>'<option value="'+t[0]+'">'+t[1]+'</option>').join("");$("teamA").value="BOS";$("teamB").value="NYK"}
-function clockString(s){return Math.floor(s/60).toString().padStart(2,"0")+":"+Math.floor(s%60).toString().padStart(2,"0")}function currentClock(){return $("gameVideo")&&Number.isFinite($("gameVideo").currentTime)?$("gameVideo").currentTime:0}
-function observed(code){const list=events.filter(e=>e.team===code),done=list.filter(e=>e.result==="complete"),attempts=list.filter(e=>e.tags.includes("threePA")||e.tags.includes("rim")||e.tags.includes("otherShot")),fga=attempts.length,three=list.filter(e=>e.tags.includes("threePA")).length,poss=done.length,tov=list.filter(e=>e.tags.includes("turnover")).length,fta=list.reduce((sum,e)=>sum+(e.ftaCount||0),0),pts=done.reduce((s,e)=>s+e.points,0);return{threeRate:fga?three/fga:NaN,tovRate:poss?tov/poss:NaN,ftRate:fga?fta/fga:NaN,ppp:poss?pts/poss:NaN,poss,pts,fga}}
-function renderLog(){$("loggedCount").textContent=events.length;$("eventLog").innerHTML=events.length?events.slice().reverse().map(e=>'<div class="event-row"><span><b>'+e.team+'</b> · '+e.tags.map(t=>t.replace("threePA","3PA").toUpperCase()).join(", ")+'</span><small>'+e.clock+' · '+e.points+' pts</small></div>').join(""):'<div class="empty-state">Your tagged possessions will appear here.</div>';$("undoEvent").disabled=!events.length;runAnalysis()}
-function logPossession(){const tags=[...document.querySelectorAll(".tag-options input:checked")].map(x=>x.value),points=Math.max(0,Math.min(4,Number($("pointsScored").value)||0)),result=$("possessionResult").value;if(!tags.length&&!confirm("No behavior tags selected. Log this possession anyway?"))return;const ftaCount=tags.includes("fta")?Math.max(0,Math.min(3,Number($("ftaCount").value)||1)):0;events.push({team:activeTeam,tags,points,ftaCount,result,seconds:currentClock(),clock:clockString(currentClock())});document.querySelectorAll(".tag-options input").forEach(x=>x.checked=false);$("pointsScored").value="0";$("ftaCount").value="0";renderLog()}
-function segmentRate(arr,key){if(key==="threeRate"){const f=arr.filter(e=>e.tags.includes("threePA")||e.tags.includes("rim")||e.tags.includes("otherShot")).length;return f?arr.filter(e=>e.tags.includes("threePA")).length/f:NaN}if(key==="tovRate")return arr.length?arr.filter(e=>e.tags.includes("turnover")).length/arr.length:NaN;if(key==="ftRate"){const f=arr.filter(e=>e.tags.includes("threePA")||e.tags.includes("rim")).length;return f?arr.reduce((sum,e)=>sum+(e.ftaCount||0),0)/f:NaN}return NaN}
-function efficiencySplit(code){const list=events.filter(e=>e.team===code&&e.result==="complete").sort((a,b)=>a.seconds-b.seconds);if(list.length<8)return null;let candidate=null;for(let i=3;i<=list.length-3;i++){const after=list.slice(i);for(const s of SIGNALS){const base=getBaseline(code,s.key);if(!base||base.sd===0)continue;const rate=segmentRate(after,s.key),z=(rate-base.avg)/base.sd;if(Number.isFinite(z)&&Math.abs(z)>=Number($("threshold").value)){candidate={i,s,z};break}}if(candidate)break}if(!candidate)return{none:true,n:list.length};const before=list.slice(0,candidate.i),after=list.slice(candidate.i),ppp=a=>a.length?a.reduce((sum,e)=>sum+e.points,0)/a.length:0;return{before:ppp(before),after:ppp(after),delta:ppp(after)-ppp(before),shift:candidate.s.label,z:candidate.z,nBefore:before.length,nAfter:after.length}}
-function runAnalysis(){const count=events.filter(e=>e.result==="complete").length;$("analysisEmpty").classList.toggle("hidden",count>=8);$("analysisResults").classList.toggle("hidden",count<8);if(count<8)return;const threshold=Number($("threshold").value),codes=[$("teamA").value,$("teamB").value];$("analysisResults").innerHTML=codes.map(code=>{const label=TEAMS.find(t=>t[0]===code)?.[1]||code,obs=observed(code),signals=SIGNALS.map(s=>{const base=getBaseline(code,s.key),value=obs[s.key],z=base&&Number.isFinite(value)&&base.sd>0?(value-base.avg)/base.sd:null,flag=z!==null&&Math.abs(z)>=threshold;return{...s,base,value,z,flag}}),split=efficiencySplit(code),cards=signals.map(s=>'<div class="metric"><span>'+s.short+'</span><strong>'+(Number.isFinite(s.value)?s.format(s.value):"N/A")+'</strong><small>Baseline: '+(s.base?s.format(s.base.avg):"N/A")+' · '+(s.base?s.base.n+" games":"no data")+'</small><div class="'+(s.flag?"flag":"normal")+'">'+(s.flag?"UNUSUAL · "+(s.z>0?"+":"")+s.z.toFixed(2)+"σ":"Within baseline")+'</div></div>').join("");let splitHtml=split&&!split.none?'<div class="efficiency"><span>SHIFT DETECTED <b>'+split.shift+'</b></span><span>BEFORE <b>'+split.before.toFixed(3)+' PPP</b> ('+split.nBefore+' poss.)</span><span>AFTER <b>'+split.after.toFixed(3)+' PPP</b> ('+split.nAfter+' poss.)</span><span>CHANGE <b style="color:'+(split.delta>=0?'var(--green)':'var(--red)')+'">'+(split.delta>0?"+":"")+split.delta.toFixed(3)+' PPP</b></span></div>':'<div class="disclaimer">No qualifying shift detected with at least three possessions on both sides. Continue tagging. This does not prove no tactical change occurred.</div>';return'<div class="result-team"><div class="result-head"><h3>'+label+'</h3><span>'+obs.poss+' COMPLETED POSSESSIONS TAGGED</span></div><div class="metric-grid">'+cards+'</div><div class="efficiency"><span>TAGGED POINTS <b>'+obs.pts+'</b></span><span>POINTS / POSSESSION <b>'+(Number.isFinite(obs.ppp)?obs.ppp.toFixed(3):"—")+'</b></span><span>FIELD-GOAL ATTEMPTS <b>'+obs.fga+'</b></span></div>'+splitHtml+'<div class="disclaimer">Z-scores compare manually tagged sample rates to historical team-game baselines. Metrics may show N/A if the source lacks the necessary fields. A detected association does not establish causation. Video tagging is human-entered, not automatic computer vision.</div></div>'}).join("")}
-async function loadHistory(){$("dataStatus").textContent="Loading 5 seasons…";const loaded=[];for(let i=0;i<DATA_URLS.length;i++){try{const response=await fetch(DATA_URLS[i]);if(!response.ok)throw Error("HTTP "+response.status);const rows=parseCSV(await response.text());for(const row of rows){const code=teamCode(row);if(TEAMS.some(t=>t[0]===code))loaded.push({code,seasonRank:i+1,metrics:metricsFromRow(row)})}}catch(err){console.warn("Could not load historical CSV",DATA_URLS[i],err)}}historyRows=loaded;$("gameCount").textContent=loaded.length.toLocaleString();$("dataStatus").textContent=loaded.length?"DATA CONNECTED":"CSV IMPORT NEEDED";$("dataNote").textContent=loaded.length?"Loaded "+loaded.length.toLocaleString()+" team-game rows. Each team's baseline is calculated independently. Source: BoxScore Lab, NBA Stats-derived data, CC BY 4.0.":"Live CSV source unavailable in this browser. Import a compatible historical CSV to populate baselines.";runAnalysis()}
-function initVideo(){const video=$("gameVideo");function loadLink(){const raw=$("videoUrl").value.trim();$("videoError").textContent="";if(!raw){$("videoError").textContent="Paste a video link first.";return}let url;try{url=new URL(raw)}catch{$("videoError").textContent="That does not look like a valid URL.";return}if(!["http:","https:"].includes(url.protocol)){$("videoError").textContent="Only http and https video links are supported.";return}if(/(youtube\\.com|youtu\\.be|nba\\.com\\/watch|vimeo\\.com)/i.test(url.hostname+url.pathname)){$("videoError").textContent="This looks like a streaming-page link, not a direct video file. The prototype needs a direct MP4/WebM URL; many streaming sites block playback or use DRM.";return}if(videoObjectUrl){URL.revokeObjectURL(videoObjectUrl);videoObjectUrl=null}video.src=url.href;video.load();$("videoName").textContent=url.pathname.split("/").pop()||url.hostname;$("videoWrap").classList.remove("hidden");video.play().catch(()=>{});video.onerror=()=>$("videoError").textContent="The video could not be played. Check that the link points directly to a supported video file and allows browser playback."}$("loadVideoLink").onclick=loadLink;$("videoUrl").addEventListener("keydown",e=>{if(e.key==="Enter")loadLink()});video.ontimeupdate=()=>{$("videoClock").textContent=clockString(video.currentTime||0)}}
-function init(){fillTeams();initVideo();document.querySelectorAll(".team-toggle").forEach(btn=>btn.onclick=()=>{activeTeam=btn.dataset.team;document.querySelectorAll(".team-toggle").forEach(b=>b.classList.toggle("active",b===btn))});$("logPossession").onclick=logPossession;$("undoEvent").onclick=()=>{events.pop();renderLog()};$("teamA").onchange=runAnalysis;$("teamB").onchange=runAnalysis;$("seasonCount").onchange=runAnalysis;$("threshold").oninput=()=>{$("thresholdLabel").textContent=Number($("threshold").value).toFixed(2)+"σ";runAnalysis()};$("csvFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;const rows=parseCSV(await f.text());historyRows=rows.map(r=>({code:teamCode(r),seasonRank:1,metrics:metricsFromRow(r)})).filter(r=>TEAMS.some(t=>t[0]===r.code));$("csvStatus").textContent="Loaded "+historyRows.length+" team-game rows.";$("gameCount").textContent=historyRows.length.toLocaleString();$("dataStatus").textContent="CUSTOM CSV";runAnalysis()};loadHistory()}init();
+/* HoopForecast: browser-side ridge regression for next-game NBA points. */
+const $ = id => document.getElementById(id);
+const state = { rows: [], samples: [], model: null, evaluation: null, demo: false, players: [] };
+const REQUIRED = ["player", "game_date", "points"];
+const OPTIONAL = ["minutes", "rebounds", "assists", "opponent_def_rating", "is_home"];
+function setStatus(message, type = "") {
+  const el = $("dataStatus");
+  el.className = "status-box" + (type ? " " + type : "");
+  el.innerHTML = '<span class="status-icon">' + (type === "success" ? "✓" : type === "error" ? "!" : "i") + '</span><span></span>';
+  el.querySelector("span:last-child").textContent = message;
+}
+function parseCSV(text) {
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter(line => line.trim());
+  if (lines.length < 3) throw new Error("The CSV needs a header and at least two game rows.");
+  const parseLine = line => {
+    const out = []; let value = "", quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"' && line[i + 1] === '"' && quoted) { value += '"'; i++; }
+      else if (ch === '"') quoted = !quoted;
+      else if (ch === "," && !quoted) { out.push(value.trim()); value = ""; }
+      else value += ch;
+    }
+    out.push(value.trim()); return out;
+  };
+  const headers = parseLine(lines[0]).map(h => h.toLowerCase().trim());
+  const missing = REQUIRED.filter(h => !headers.includes(h));
+  if (missing.length) throw new Error("Missing required columns: " + missing.join(", "));
+  const rows = [];
+  for (const line of lines.slice(1)) {
+    const cells = parseLine(line), obj = {};
+    headers.forEach((h, i) => obj[h] = cells[i] ?? "");
+    const points = Number(obj.points), date = new Date(obj.game_date);
+    if (!obj.player || !obj.game_date || !Number.isFinite(points) || Number.isNaN(date.getTime())) continue;
+    const row = { player: obj.player.trim(), date, points };
+    for (const key of OPTIONAL) {
+      const n = Number(obj[key]);
+      row[key] = obj[key] === "" || obj[key] == null || !Number.isFinite(n) ? null : n;
+    }
+    row.is_home = row.is_home == null ? 0.5 : (row.is_home ? 1 : 0);
+    rows.push(row);
+  }
+  if (rows.length < 20) throw new Error("Only " + rows.length + " valid rows found. Add at least 20 game rows; more data is better.");
+  return rows.sort((a, b) => a.date - b.date);
+}
+function average(values, fallback = 0) {
+  const valid = values.filter(Number.isFinite);
+  return valid.length ? valid.reduce((a, b) => a + b, 0) / valid.length : fallback;
+}
+function makeSamples(rows) {
+  const byPlayer = new Map();
+  rows.forEach(r => { if (!byPlayer.has(r.player)) byPlayer.set(r.player, []); byPlayer.get(r.player).push(r); });
+  const samples = [];
+  for (const [player, games] of byPlayer) {
+    games.sort((a, b) => a.date - b.date);
+    for (let i = 5; i < games.length; i++) {
+      const prior = games.slice(0, i), last5 = prior.slice(-5), last10 = prior.slice(-10);
+      const current = games[i], previousDate = prior[prior.length - 1].date;
+      const restDays = Math.max(0, Math.round((current.date - previousDate) / 86400000) - 1);
+      const features = [
+        average(last5.map(g => g.points)), average(last10.map(g => g.points)),
+        average(last5.map(g => g.minutes), 0), average(last5.map(g => g.rebounds), 0),
+        average(last5.map(g => g.assists), 0), average(prior.map(g => g.points)),
+        current.opponent_def_rating ?? 115, current.is_home ?? 0.5, restDays
+      ];
+      samples.push({ player, date: current.date, x: features, y: current.points, baseline: features[0] });
+    }
+  }
+  return samples.sort((a, b) => a.date - b.date);
+}
+const FEATURE_NAMES = ["last5_points", "last10_points", "last5_minutes", "last5_rebounds", "last5_assists", "season_points", "opponent_def_rating", "is_home", "rest_days"];
+function fitRidge(samples, lambda = 2) {
+  const p = FEATURE_NAMES.length, means = Array(p).fill(0), scales = Array(p).fill(1);
+  for (let j = 0; j < p; j++) means[j] = average(samples.map(s => s.x[j]));
+  for (let j = 0; j < p; j++) scales[j] = Math.sqrt(average(samples.map(s => (s.x[j] - means[j]) ** 2))) || 1;
+  const X = samples.map(s => [1, ...s.x.map((v, j) => (v - means[j]) / scales[j])]);
+  const yMean = average(samples.map(s => s.y)), y = samples.map(s => s.y - yMean);
+  const m = p + 1, A = Array.from({ length: m }, () => Array(m).fill(0)), b = Array(m).fill(0);
+  for (let r = 0; r < samples.length; r++) for (let j = 0; j < m; j++) {
+    b[j] += X[r][j] * y[r];
+    for (let k = 0; k < m; k++) A[j][k] += X[r][j] * X[r][k];
+  }
+  for (let j = 1; j < m; j++) A[j][j] += lambda;
+  for (let i = 0; i < m; i++) {
+    let pivot = i;
+    for (let r = i + 1; r < m; r++) if (Math.abs(A[r][i]) > Math.abs(A[pivot][i])) pivot = r;
+    [A[i], A[pivot]] = [A[pivot], A[i]]; [b[i], b[pivot]] = [b[pivot], b[i]];
+    const divisor = A[i][i] || 1e-10;
+    for (let j = i; j < m; j++) A[i][j] /= divisor;
+    b[i] /= divisor;
+    for (let r = 0; r < m; r++) if (r !== i) {
+      const factor = A[r][i];
+      for (let j = i; j < m; j++) A[r][j] -= factor * A[i][j];
+      b[r] -= factor * b[i];
+    }
+  }
+  return { weights: b, means, scales, yMean };
+}
+function predict(model, features) {
+  let value = model.weights[0] + model.yMean;
+  for (let j = 0; j < features.length; j++) value += model.weights[j + 1] * ((features[j] - model.means[j]) / model.scales[j]);
+  return Math.max(0, value);
+}
+function train() {
+  if (state.samples.length < 30) throw new Error("Not enough training examples. Add more player game history.");
+  const split = Math.floor(state.samples.length * 0.8);
+  const training = state.samples.slice(0, split), testing = state.samples.slice(split);
+  if (training.length < 20 || testing.length < 5) throw new Error("Need more historical games to create a reliable chronological test set.");
+  const model = fitRidge(training);
+  const errors = testing.map(s => ({ model: Math.abs(predict(model, s.x) - s.y), baseline: Math.abs(s.baseline - s.y) }));
+  const mae = average(errors.map(e => e.model)), baselineMae = average(errors.map(e => e.baseline));
+  const rmse = Math.sqrt(average(testing.map(s => (predict(model, s.x) - s.y) ** 2)));
+  const actualMean = average(testing.map(s => s.y));
+  const ssTot = testing.reduce((sum, s) => sum + (s.y - actualMean) ** 2, 0);
+  const ssRes = testing.reduce((sum, s) => sum + (s.y - predict(model, s.x)) ** 2, 0);
+  state.model = model;
+  state.evaluation = { mae, baselineMae, rmse, r2: ssTot ? 1 - ssRes / ssTot : 0, count: testing.length, splitDate: testing[0].date };
+  renderEvaluation(); populatePlayers();
+}
+function renderEvaluation() {
+  const e = state.evaluation;
+  $("mae").textContent = e.mae.toFixed(1) + " pts";
+  $("baselineMae").textContent = e.baselineMae.toFixed(1) + " pts";
+  $("testCount").textContent = e.count.toLocaleString();
+  const improved = e.mae < e.baselineMae, note = $("evaluationNote");
+  note.className = "evaluation-note " + (improved ? "good" : "bad");
+  note.textContent = (improved ? "The model beat the last-five-games baseline by " + (e.baselineMae - e.mae).toFixed(1) + " points MAE." : "The model did not beat the simple baseline on this test set. More features or better data may be needed.") + " Test period begins " + e.splitDate.toLocaleDateString() + ". RMSE: " + e.rmse.toFixed(1) + " · R²: " + e.r2.toFixed(2) + ".";
+}
+function escapeHtml(value) { return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function populatePlayers() {
+  state.players = [...new Set(state.rows.map(r => r.player))].sort();
+  $("playerSelect").innerHTML = '<option value="">Choose a player</option>' + state.players.map(p => '<option value="' + escapeHtml(p) + '">' + escapeHtml(p) + '</option>').join("");
+  $("playerSelect").disabled = false; $("predictButton").disabled = false;
+}
+function predictPlayer() {
+  const player = $("playerSelect").value;
+  if (!player || !state.model) return;
+  const games = state.rows.filter(r => r.player === player).sort((a, b) => a.date - b.date);
+  if (games.length < 5) return;
+  const last5 = games.slice(-5), last10 = games.slice(-10), rest = Math.max(0, Number($("restDays").value) || 0);
+  const features = [
+    average(last5.map(g => g.points)), average(last10.map(g => g.points)),
+    average(last5.map(g => g.minutes), 0), average(last5.map(g => g.rebounds), 0),
+    average(last5.map(g => g.assists), 0), average(games.map(g => g.points)),
+    Number($("defRating").value) || 115, Number($("venue").value), rest
+  ];
+  const estimate = predict(state.model, features), output = $("predictionOutput");
+  output.className = "prediction-output result";
+  output.innerHTML = '<div class="prediction-number">' + estimate.toFixed(1) + '</div><div><strong>' + escapeHtml(player) + ' · projected points</strong><p class="prediction-detail">Last 5 games: ' + features[0].toFixed(1) + ' PPG · Last 10: ' + features[1].toFixed(1) + ' PPG · Ridge regression<br>Opponent defensive rating: ' + features[6].toFixed(1) + ' · ' + (features[7] ? "Home" : "Away") + ' · ' + rest + ' rest days</p></div>';
+}
+function loadRows(rows, isDemo = false) {
+  state.rows = rows; state.samples = makeSamples(rows); state.model = null; state.evaluation = null; state.demo = isDemo;
+  $("trainButton").disabled = false; $("playerSelect").disabled = true; $("predictButton").disabled = true;
+  $("trainStatus").textContent = state.samples.length + " pre-game examples created from " + rows.length + " game rows. Click train.";
+  setStatus(rows.length.toLocaleString() + " game rows loaded for " + new Set(rows.map(r => r.player)).size + " players." + (isDemo ? " DEMO DATA IS SYNTHETIC — do not treat results as real NBA performance." : ""), "success");
+  $("mae").textContent = "—"; $("baselineMae").textContent = "—"; $("testCount").textContent = "—";
+  $("evaluationNote").className = "evaluation-note"; $("evaluationNote").textContent = "Train the model to see its performance on later, unseen games.";
+  $("predictionOutput").className = "prediction-output empty-output";
+  $("predictionOutput").innerHTML = '<div class="empty-symbol">◎</div><div><strong>Your projection will appear here.</strong><p>Train the model, select a player, and enter the upcoming game context.</p></div>';
+}
+function downloadTemplate() {
+  const csv = "player,game_date,points,minutes,rebounds,assists,opponent_def_rating,is_home\nExample Player,2025-01-01,24,34,7,5,113,1\nExample Player,2025-01-03,19,31,6,4,117,0\n";
+  const blob = new Blob([csv], { type: "text/csv" }), url = URL.createObjectURL(blob), a = document.createElement("a");
+  a.href = url; a.download = "hoopforecast-template.csv"; a.click(); URL.revokeObjectURL(url);
+}
+function makeDemoData() {
+  const rows = [], players = ["Demo Player A", "Demo Player B", "Demo Player C", "Demo Player D", "Demo Player E"];
+  const start = new Date("2024-10-01T12:00:00Z");
+  players.forEach((player, pi) => {
+    let seed = 42 + pi * 91; const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    let date = new Date(start), base = 16 + pi * 2.2;
+    for (let i = 0; i < 95; i++) {
+      date = new Date(date.getTime() + (2 + Math.floor(random() * 3)) * 86400000);
+      const minutes = 23 + random() * 14, rebounds = 3 + random() * 7, assists = 2 + random() * 6;
+      const opponent = 109 + random() * 13, home = random() > .5 ? 1 : 0;
+      const points = Math.max(2, Math.round(base + (minutes - 30) * .45 + (opponent - 115) * .12 + (home ? .8 : 0) + (random() - .5) * 13));
+      rows.push({ player, date: new Date(date), points, minutes, rebounds, assists, opponent_def_rating: opponent, is_home: home });
+    }
+  });
+  return rows.sort((a, b) => a.date - b.date);
+}
+$("csvFile").addEventListener("change", async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try { loadRows(parseCSV(await file.text())); } catch (err) { setStatus(err.message, "error"); }
+  e.target.value = "";
+});
+$("dropzone").addEventListener("dragover", e => { e.preventDefault(); $("dropzone").classList.add("dragover"); });
+$("dropzone").addEventListener("dragleave", () => $("dropzone").classList.remove("dragover"));
+$("dropzone").addEventListener("drop", async e => {
+  e.preventDefault(); $("dropzone").classList.remove("dragover");
+  const file = e.dataTransfer.files[0]; if (!file) return;
+  try { loadRows(parseCSV(await file.text())); } catch (err) { setStatus(err.message, "error"); }
+});
+$("downloadTemplate").addEventListener("click", downloadTemplate);
+$("loadDemo").addEventListener("click", () => loadRows(makeDemoData(), true));
+$("trainButton").addEventListener("click", () => {
+  $("trainStatus").textContent = "Training and evaluating…";
+  try { train(); $("trainStatus").textContent = "Model trained. " + (state.demo ? "Remember: this dataset is synthetic." : "Evaluation uses later games held out from training."); }
+  catch (err) { $("trainStatus").textContent = err.message; }
+});
+$("predictButton").addEventListener("click", predictPlayer);
