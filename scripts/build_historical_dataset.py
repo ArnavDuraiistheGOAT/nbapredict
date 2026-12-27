@@ -21,6 +21,8 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from curl_cffi import requests as curl_requests
+
 import pandas as pd
 from map_torvik_to_phase1 import map_torvik_to_phase1
 
@@ -47,28 +49,48 @@ SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
 
 
 def fetch_text(url: str, timeout: int = 45, retries: int = 3) -> str:
+    """Fetch Torvik CSV with a browser-impersonating TLS client.
+
+    Torvik may reject ordinary urllib requests with HTTP 405 even when the
+    same URL downloads normally in a browser. curl_cffi impersonates Chrome
+    and maintains the cookies received from the homepage.
+    """
     headers = {
-        "User-Agent": "Mozilla/5.0 (compatible; DraftArchetypesResearch/1.0)",
         "Accept": "text/csv,application/json,text/plain,*/*",
+        "Accept-Language": "en-US,en;q=0.9",
         "Referer": "https://barttorvik.com/",
+        "Sec-Fetch-Dest": "document",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Site": "same-origin",
+        "Upgrade-Insecure-Requests": "1",
     }
     last_error = None
     for attempt in range(retries):
         try:
-            request = Request(url, headers=headers)
-            with urlopen(request, timeout=timeout) as response:
-                body = response.read().decode("utf-8-sig")
+            with curl_requests.Session(impersonate="chrome") as session:
+                home = session.get(
+                    "https://barttorvik.com/",
+                    headers={"Accept": "text/html,application/xhtml+xml"},
+                    timeout=timeout,
+                )
+                home.raise_for_status()
+                response = session.get(url, headers=headers, timeout=timeout)
+                response.raise_for_status()
+                body = response.content.decode("utf-8-sig")
             if not body.strip():
                 raise ValueError(f"Empty response from {url}")
             if body.lstrip().lower().startswith(("<!doctype html", "<html")):
                 raise ValueError(f"Received an HTML page instead of data from {url}")
             return body
-        except (HTTPError, URLError, TimeoutError, ValueError) as exc:
+        except Exception as exc:
             last_error = exc
             if attempt + 1 < retries:
                 time.sleep(2 ** attempt)
-    raise RuntimeError(f"Could not download {url}: {last_error}") from last_error
-
+    raise RuntimeError(
+        f"Could not download {url}: {last_error}. "
+        "If this persists, download the CSV in your browser and place it "
+        "in data/raw/torvik using the filename torvik_YEAR_labeled.csv."
+    ) from last_error
 
 def parse_torvik_csv(text: str, year: int) -> pd.DataFrame:
     rows = [row for row in csv.reader(io.StringIO(text)) if row]
