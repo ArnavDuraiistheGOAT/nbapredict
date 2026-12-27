@@ -135,6 +135,17 @@ def download_torvik_seasons(start_year: int, end_year: int, raw_dir: Path) -> li
                 frames.append(frame)
                 print(f"Using cached Torvik {year}: {len(frame):,} rows")
                 continue
+        # If the provider blocks automated requests, accept a CSV downloaded
+        # manually in a browser as data/raw/torvik/torvik_YEAR.csv.
+        browser_download = raw_dir / f"torvik_{year}.csv"
+        if browser_download.exists():
+            text = browser_download.read_text(encoding="utf-8-sig")
+            frame = parse_torvik_csv(text, year)
+            frame.to_csv(output, index=False)
+            frames.append(frame)
+            print(f"Processed browser-downloaded Torvik {year}: {len(frame):,} rows")
+            continue
+
         text = fetch_text(TORVIK_URL.format(year=year))
         frame = parse_torvik_csv(text, year)
         frame.to_csv(output, index=False)
