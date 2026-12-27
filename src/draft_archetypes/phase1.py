@@ -112,7 +112,8 @@ def build_feature_table(raw: pd.DataFrame, min_minutes: float = 300,
     if absent:
         LOGGER.warning("Entirely unavailable features omitted: %s", absent)
     metadata = ["player_id", "player_name", "season", "draft_year", "minutes",
-                "games", "team", "conference", "position"]
+                "minutes_per_game", "minutes_estimated", "games", "team",
+                "conference", "position", "class_year", "source_role"]
     return df[[c for c in metadata + available if c in df.columns]].copy()
 
 class FeaturePreprocessor:
