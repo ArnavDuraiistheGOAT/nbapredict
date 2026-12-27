@@ -238,7 +238,9 @@ def build_match_candidates(draft: pd.DataFrame, college: pd.DataFrame) -> pd.Dat
 
 
 def apply_approved_overrides(
-    college: pd.DataFrame, overrides_path: Path
+    college: pd.DataFrame,
+    overrides_path: Path,
+    draft_history: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     required = [
         "nba_person_id", "draft_year", "torvik_player_id", "season", "approved", "notes"
@@ -257,6 +259,18 @@ def apply_approved_overrides(
     result = college.copy()
     result["draft_year"] = pd.NA
     for row in approved.to_dict("records"):
+        if draft_history is not None:
+            nba_rows = draft_history[
+                draft_history["PERSON_ID"].astype(str) == str(row["nba_person_id"])
+            ]
+            if nba_rows.empty:
+                raise ValueError(f"Override references unknown NBA person ID: {row['nba_person_id']}")
+            valid_years = pd.to_numeric(nba_rows["draft_year"], errors="coerce").dropna().astype(int)
+            if int(row["draft_year"]) not in set(valid_years):
+                raise ValueError(
+                    f"Override draft year does not match NBA draft history for "
+                    f"person ID {row['nba_person_id']}"
+                )
         mask = (
             (result["player_id"].astype(str) == str(row["torvik_player_id"]))
             & (pd.to_numeric(result["season"], errors="coerce") == int(row["season"]))
@@ -298,7 +312,7 @@ def main() -> None:
     candidates = build_match_candidates(draft, college)
     candidates.to_csv(processed_dir / "draft_match_review.csv", index=False)
     matched = apply_approved_overrides(
-        college, ROOT / "data/draft_match_overrides.csv"
+        college, ROOT / "data/draft_match_overrides.csv", draft
     )
     matched.to_csv(processed_dir / "college_player_seasons_draft_matched.csv", index=False)
 
