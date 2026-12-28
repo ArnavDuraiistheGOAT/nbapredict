@@ -621,14 +621,58 @@ def main() -> None:
     if missing_years:
         print(f"WARNING: missing college seasons: {missing_years}")
 
-    draft = load_nba_draft_history(ROOT / "data/raw/nba_draft_history.csv")
-    print(f"Downloaded {len(draft):,} NBA draft records.")
+    draft_path = ROOT / "data/raw/nba_draft_history.csv"
+    audit_path = processed_dir / "historical_data_audit.json"
+    try:
+        if draft_path.exists() and draft_path.stat().st_size > 100:
+            cached = pd.read_csv(draft_path)
+            required_draft = {"PERSON_ID", "PLAYER_NAME", "draft_year", "ORGANIZATION"}
+            if required_draft.issubset(cached.columns):
+                draft = cached
+                print(f"Reused cached official NBA draft history: {len(draft):,} records")
+            else:
+                draft = load_nba_draft_history(draft_path)
+        else:
+            draft = load_nba_draft_history(draft_path)
+    except Exception as exc:
+        print(f"NBA draft history unavailable: {exc}")
+        draft_path.parent.mkdir(parents=True, exist_ok=True)
+        pd.DataFrame(columns=[
+            "PERSON_ID", "PLAYER_NAME", "SEASON", "draft_year", "ORGANIZATION"
+        ]).to_csv(draft_path, index=False)
+        candidate_columns = [
+            "nba_person_id", "draft_year", "nba_player_name", "college_organization",
+            "torvik_player_id", "college_player_name", "college_team", "college_season",
+            "candidate_status", "requires_manual_review",
+        ]
+        pd.DataFrame(columns=candidate_columns).to_csv(
+            processed_dir / "draft_match_review.csv", index=False
+        )
+        matched = college.copy()
+        matched["draft_year"] = pd.NA
+        matched["nba_person_id"] = pd.NA
+        matched.to_csv(processed_dir / "college_player_seasons_draft_matched.csv", index=False)
+        audit["nba_draft_history_available"] = False
+        audit["nba_draft_history_error"] = str(exc)
+        audit["draft_match_candidates"] = 0
+        audit["approved_matches"] = 0
+        audit_path.write_text(json.dumps(audit, indent=2), encoding="utf-8")
+        print("College data and coverage audit were saved; draft matching remains blocked.")
+        return
+
+    print(f"NBA draft records: {len(draft):,}")
     candidates = build_match_candidates(draft, college)
     candidates.to_csv(processed_dir / "draft_match_review.csv", index=False)
     matched = apply_approved_overrides(
         college, ROOT / "data/draft_match_overrides.csv", draft
     )
     matched.to_csv(processed_dir / "college_player_seasons_draft_matched.csv", index=False)
+
+    audit["nba_draft_history_available"] = True
+    audit["nba_draft_history_rows"] = int(len(draft))
+    audit["draft_match_candidates"] = int(len(candidates))
+    audit["approved_matches"] = int(matched["draft_year"].notna().sum())
+    audit_path.write_text(json.dumps(audit, indent=2), encoding="utf-8")
 
     print(f"Draft-match review rows: {len(candidates):,}")
     print("No matches were auto-approved. Review draft_match_review.csv and")
