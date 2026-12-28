@@ -156,3 +156,7 @@ README.md
 This is an independent educational research project, not an NBA-affiliated scouting product.
 
 Generated model outputs are committed under `artifacts/phase1_combined/` and `artifacts/phase2_exploratory/` by the exploratory workflow.
+
+## Phase 3: historical draft matching and validation
+
+Phase 3 data preparation is defined in [reports/phase3_plan.md](reports/phase3_plan.md). The [Phase 3 historical data workflow](.github/workflows/phase3-historical-data.yml) downloads 2010–2025 Torvik seasons and NBA DraftHistory records, creates candidate college-to-draft matches, and uploads the source/review files as a GitHub Actions artifact. It deliberately does not approve matches automatically. Download the artifact from the workflow run, manually verify candidates, and add confirmed rows to `data/draft_match_overrides.csv` before running the time-based 2014–2021 training / 2022–2025 holdout evaluation. NBA year 1–3 outcome data and pre-defined role labels are also required; draft history alone is not enough to claim predictive performance.
