@@ -118,15 +118,17 @@ def build_feature_table(raw: pd.DataFrame, min_minutes: float = 300,
 
 class FeaturePreprocessor:
     """Median-impute and scale; fit exclusively on training draft classes."""
-    def __init__(self, scaler: str = "robust", missing_threshold: float = 0.45):
+    def __init__(self, scaler: str = "robust", missing_threshold: float = 0.45,
+                 features: Iterable[str] | None = None):
         if scaler not in {"robust", "standard"}:
             raise ValueError("scaler must be robust or standard")
         self.scaler_name, self.missing_threshold = scaler, missing_threshold
+        self.requested_features = list(features) if features is not None else list(MODEL_FEATURES)
         self.features_, self.dropped_features_ = [], []
         self.imputer_, self.scaler_ = None, None
 
     def fit(self, train: pd.DataFrame) -> "FeaturePreprocessor":
-        candidates = [c for c in MODEL_FEATURES if c in train.columns]
+        candidates = [c for c in self.requested_features if c in train.columns]
         missing = train[candidates].isna().mean()
         self.dropped_features_ = missing[missing > self.missing_threshold].index.tolist()
         self.features_ = [c for c in candidates if c not in self.dropped_features_
