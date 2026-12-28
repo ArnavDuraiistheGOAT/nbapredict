@@ -83,3 +83,23 @@ Outputs:
 - `data/processed/college_player_seasons_draft_matched.csv`: same rows with draft_year only on approved final pre-draft seasons.
 
 The NBA draft-history source supplies official NBA person IDs, draft years, and organization fields. It does not itself prove that a similarly named Torvik player is the same person; that is why manual review is required.
+
+
+## Phase 3 NBA outcome fields
+
+The historical matching pipeline adds:
+- nba_person_id: official NBA person ID, populated only for a manually approved college-to-NBA match.
+- draft_year: NBA draft year, populated only on the final pre-draft college season.
+
+The NBA outcomes pipeline writes data/processed/nba_draft_outcomes_3yr.csv:
+- outcome_complete_3yr: true only when all three NBA regular seasons after the draft are complete and present in the season coverage.
+- nba_3yr_total_min, nba_3yr_total_gp, and other nba_3yr_total_* fields: three-year totals, null for incomplete recent cohorts.
+- nba_observed_* fields: partial observed totals/rates for monitoring only; never use them as complete three-year labels.
+
+The model target is cumulative NBA regular-season minutes across the first three completed seasons after the draft. This is an opportunity/role proxy, not a direct player-quality score. Draft classes 2014–2021 are used for training; 2022–2023 are the complete chronological holdout; 2024–2025 are incomplete and excluded from supervised evaluation.
+
+## Provenance and failure handling
+
+The college builder records available/missing seasons and source names in data/processed/historical_data_audit.json. It reuses the repository's validated 2024/2025 Phase 1 files, tries the original Torvik CSV source for missing years, and then attempts the documented toRvik/CBBStat player-season API as a fallback. If neither source is reachable, the season remains missing.
+
+The NBA outcome builder uses NBA Stats DraftHistory and LeagueDashPlayerStats endpoints. Automated endpoint failures are surfaced; no player identity, draft year, or NBA outcome is inferred from a name alone.
