@@ -1,4 +1,4 @@
-"""Map the documented 2025 Bart Torvik export into the project's Phase 1 schema.
+"""Map a labeled Bart Torvik season export into the project's Phase 1 schema.
 
 Conservative mapping: unknown extra columns stay out of the model, draft_year
 and unavailable possession/context fields remain missing, and minutes are
@@ -12,14 +12,20 @@ import numpy as np
 import pandas as pd
 
 def _height_to_inches(value: object) -> float:
-    """Convert Torvik M-F height strings (for example, 6-4) to inches."""
+    """Convert M-F height strings to inches; treat 0-0 as missing."""
     match = re.fullmatch(r"\s*(\d+)\s*[-']\s*(\d+)\s*", str(value))
     if not match:
         return np.nan
     feet, inches = map(int, match.groups())
     if inches >= 12:
         return np.nan
-    return float(feet * 12 + inches)
+    total_inches = feet * 12 + inches
+    return float(total_inches) if total_inches > 0 else np.nan
+
+def _valid_proportion(series: pd.Series) -> pd.Series:
+    """Mark impossible 0-1 percentage values missing; never clip them."""
+    values = pd.to_numeric(series, errors="coerce")
+    return values.where(values.between(0, 1))
 
 def map_torvik_to_phase1(raw: pd.DataFrame) -> pd.DataFrame:
     """Return one row per Torvik player-season using only defensible mappings."""
@@ -78,6 +84,15 @@ def map_torvik_to_phase1(raw: pd.DataFrame) -> pd.DataFrame:
     })
 
     out = out.replace([np.inf, -np.inf], np.nan)
+    # A 0-0 height is a missing-value encoding, not a real measurement.
+    out.loc[out["height_in"] <= 0, "height_in"] = np.nan
+    # These fields are proportions; values above 1 are invalid. Keep the
+    # player row and mark only the affected feature missing (do not clip).
+    for column in ["usg_pct", "ast_pct", "tov_pct", "ft_pct", "stl_pct",
+                   "blk_pct", "oreb_pct", "dreb_pct", "three_pa_rate",
+                   "rim_att_rate"]:
+        out[column] = _valid_proportion(out[column])
+    # FTA/FGA is not capped: free-throw attempts can exceed field-goal attempts.
     out = out.dropna(subset=["player_id", "player_name", "season"])
     out = out[(out["player_id"].str.len() > 0) & (out["player_name"].str.len() > 0)]
     out["season"] = out["season"].astype(int)
@@ -85,8 +100,8 @@ def map_torvik_to_phase1(raw: pd.DataFrame) -> pd.DataFrame:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", default="data/raw/college_2025_labeled.csv")
-    parser.add_argument("--output", default="data/processed/college_2025_phase1.csv")
+    parser.add_argument("--input", required=True, help="Path to a labeled Torvik CSV")
+    parser.add_argument("--output", required=True, help="Path for the standardized CSV")
     args = parser.parse_args()
     source = Path(args.input)
     destination = Path(args.output)
@@ -97,6 +112,9 @@ def main() -> None:
     print(f"Season(s): {', '.join(map(str, sorted(mapped.season.unique())))}")
     print(f"Draft year available: {mapped.draft_year.notna().sum():,} rows")
     print(f"Estimated total minutes: {mapped.minutes.notna().sum():,} rows")
+    print(f"Missing/invalid heights: {mapped.height_in.isna().sum():,}")
+    print("Invalid percentage values were marked missing, not clipped.")
+    print("FTA/FGA is not capped; it can legitimately exceed 1.")
     print("Per-100 possession features were not fabricated; possession data is absent.")
 
 if __name__ == "__main__":
