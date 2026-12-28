@@ -34,18 +34,18 @@
     },
     {
       "model": "random_forest",
-      "cv_mae_mean_pick_slots": 16.436566512589334,
-      "cv_mae_std_pick_slots": 2.595617929925722
+      "cv_mae_mean_pick_slots": 16.436566512589337,
+      "cv_mae_std_pick_slots": 2.595617929925725
     },
     {
       "model": "extra_trees",
       "cv_mae_mean_pick_slots": 16.168158480020615,
-      "cv_mae_std_pick_slots": 2.1612221844440396
+      "cv_mae_std_pick_slots": 2.1612221844440405
     }
   ],
   "holdout_metrics": {
     "n": 46,
-    "mae_pick_slots": 14.884196802417959,
+    "mae_pick_slots": 14.884196802417957,
     "rmse_pick_slots": 17.187155668708815,
     "r2": -0.01957192899695448,
     "spearman_rho": 0.06099290780141844
