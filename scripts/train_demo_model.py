@@ -219,6 +219,8 @@ def main() -> None:
         })
         return
 
+    college["player_id"] = college["player_id"].astype(str)
+    college["season"] = pd.to_numeric(college["season"], errors="coerce").astype(int)
     data = matches.merge(
         college,
         left_on=["torvik_player_id", "season"],
