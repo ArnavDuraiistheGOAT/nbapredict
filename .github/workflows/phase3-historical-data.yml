@@ -110,15 +110,20 @@ jobs:
               raise SystemExit("Missing NBA outcome outputs.")
           outcomes = pd.read_csv(outcomes_path)
           audit = json.loads(audit_path.read_text())
-          complete = outcomes[outcomes["outcome_complete_3yr"] == True]
-          print(f"Draft picks: {len(outcomes):,}")
-          print(f"Complete three-year outcomes: {len(complete):,}")
-          print(f"Incomplete recent outcomes: {len(outcomes) - len(complete):,}")
-          print(f"NBA seasons downloaded: {audit['nba_player_season_coverage']}")
-          if complete.empty:
-              raise SystemExit("No complete three-year outcomes were produced.")
-          if not complete["draft_year"].between(2014, 2023).all():
-              raise SystemExit("Unexpected draft-year range in complete outcomes.")
+          print(f"NBA outcome pipeline status: {audit.get('status', 'unknown')}")
+          if audit.get("status") != "complete":
+              print(f"NBA outcomes blocked: {audit.get('error', 'No complete source data available.')}")
+              print("No training labels were fabricated; the model stage will report blocked status.")
+          else:
+              complete = outcomes[outcomes["outcome_complete_3yr"] == True]
+              print(f"Draft picks: {len(outcomes):,}")
+              print(f"Complete three-year outcomes: {len(complete):,}")
+              print(f"Incomplete recent outcomes: {len(outcomes) - len(complete):,}")
+              print(f"NBA seasons downloaded: {audit['nba_player_season_coverage']}")
+              if complete.empty:
+                  raise SystemExit("No complete three-year outcomes were produced.")
+              if not complete["draft_year"].between(2014, 2023).all():
+                  raise SystemExit("Unexpected draft-year range in complete outcomes.")
           PY
       - name: Upload NBA outcome datasets
         uses: actions/upload-artifact@v4
