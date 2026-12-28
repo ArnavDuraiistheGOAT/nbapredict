@@ -500,7 +500,7 @@ def apply_approved_overrides(
         season = int(row["season"])
         if not person_id or not player_id:
             raise ValueError("Approved overrides require non-empty NBA and Torvik player IDs.")
-        if not str(row["notes"]).strip():
+        if pd.isna(row["notes"]) or not str(row["notes"]).strip():
             raise ValueError(f"Approved override for {person_id} requires a review note.")
 
         if draft_history is not None:
