@@ -2,8 +2,8 @@
   "holdout_metrics": {
     "n": 46,
     "mae_pick_slots": 14.884196802417957,
-    "rmse_pick_slots": 17.187155668708815,
-    "r2": -0.01957192899695448,
+    "rmse_pick_slots": 17.18715566870881,
+    "r2": -0.019571928996954036,
     "spearman_rho": 0.06099290780141844
   },
   "baseline_metrics": {
