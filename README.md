@@ -4,6 +4,22 @@ A basketball scouting research project designed to group college prospects by pl
 
 **Current scope: Phases 1–2 exploratory implementation completed; Phase 2 cluster review documented; Phase 3 data matching and time-based validation are in progress.** The project includes data preparation, UMAP dimensionality reduction, Gaussian Mixture archetype clustering, soft memberships, cluster diagnostics, and a command-line runner. Results remain exploratory until verified draft-year labels support time-based evaluation.
 
+
+
+## 2024–2025 demo training (current demo path)
+
+The repository now includes a self-contained demo that does not wait for 2010–2023 college data or NBA career-outcome endpoints. It matches NCAA players from the 2024 and 2025 NBA draft classes to the same-year Torvik player-season files using a unique normalized player-name + school match, with the official NBA.com draft results retained as the source for each pick. The curated source list covers 89 NCAA picks represented in the two college seasons.
+
+Run it with:
+
+~~~bash
+python scripts/train_demo_model.py
+~~~
+
+The demo trains on the 2024 draft class and evaluates on the 2025 class. Its target is **overall draft pick number**, not NBA career minutes or future NBA role. It compares Ridge, Random Forest, and Extra Trees using 5-fold cross-validation on 2024, then reports a chronological 2025 holdout and median-pick baseline. Outputs include verified matches, match audit, 2025 predictions, model artifact, and metrics under data/processed/, models/, and reports/.
+
+This is a small portfolio demonstration, not a robust claim of NBA scouting accuracy. The separate Phase 3 career-minutes model remains blocked until reliable NBA person IDs and complete NBA outcome data are available.
+
 ## Five-phase roadmap
 
 1. **Data acquisition & feature engineering (current):** source college player-season stats, validate definitions, create possession-normalized features, audit missingness, and prepare preprocessing.
