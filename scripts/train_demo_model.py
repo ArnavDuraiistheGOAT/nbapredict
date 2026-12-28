@@ -183,7 +183,7 @@ def write_json(path: Path, payload: dict) -> None:
 
 
 
-def export_browser_model(estimator, features: list[str], output_path: Path) -> None:
+def export_browser_model(estimator, features: list[str], training_rows: int, output_path: Path) -> None:
     """Export the fitted Extra Trees pipeline as JSON for static-browser inference."""
     pipeline = estimator.regressor_
     imputer = pipeline.named_steps["imputer"]
@@ -214,7 +214,7 @@ def export_browser_model(estimator, features: list[str], output_path: Path) -> N
         "trees": trees,
         "training_year": TRAIN_YEAR,
         "holdout_year": HOLDOUT_YEAR,
-        "training_rows": int(getattr(forest, "n_features_in_", 0) and 43),
+        "training_rows": int(training_rows),
         "prediction_transform": "expm1(mean(tree predictions on log1p draft pick))",
         "note": "Demo only: trained on 2024 NCAA draft picks; evaluated on 2025. Not an NBA career or role prediction.",
     }
@@ -354,7 +354,7 @@ def main() -> None:
     joblib.dump(selected, model_dir / "demo_draft_slot_model.joblib")
     browser_dir = ROOT / "site/data"
     browser_dir.mkdir(parents=True, exist_ok=True)
-    export_browser_model(selected, features, browser_dir / "model.json")
+    export_browser_model(selected, features, len(train), browser_dir / "model.json")
     export_browser_profiles(data, features, browser_dir / "players.json")
     write_json(browser_dir / "metrics.json", {
         "holdout_metrics": score(y_holdout, predictions),
