@@ -221,22 +221,54 @@ def export_browser_model(estimator, features: list[str], training_rows: int, out
     write_json(output_path, payload)
 
 
-def export_browser_profiles(data: pd.DataFrame, features: list[str], output_path: Path) -> None:
-    """Export the matched college profiles for the interactive prospect selector."""
+def export_browser_profiles(
+    college: pd.DataFrame,
+    matches: pd.DataFrame,
+    features: list[str],
+    output_path: Path,
+) -> None:
+    """Export every available 2024/2025 college player-season profile."""
+    draft_lookup = {}
+    for _, draft_row in matches.iterrows():
+        key = (str(draft_row["torvik_player_id"]), int(draft_row["season"]))
+        draft_lookup[key] = {
+            "draft_year": int(draft_row["draft_year"]),
+            "actual_pick": int(draft_row["overall_pick"]),
+            "draft_name": str(draft_row["nba_player_name"]),
+        }
+
     profiles = []
-    for _, row in data.iterrows():
+    source = college.copy()
+    source["player_id"] = source["player_id"].astype(str)
+    source["season"] = pd.to_numeric(source["season"], errors="coerce")
+    source = source.dropna(subset=["season"])
+    source = source.drop_duplicates(["player_id", "season"])
+    for _, row in source.iterrows():
+        season = int(row["season"])
+        key = (str(row["player_id"]), season)
+        draft = draft_lookup.get(key)
         profile = {
-            "name": str(row["nba_player_name"]),
-            "school": str(row["school"]),
-            "draft_year": int(row["draft_year"]),
-            "actual_pick": int(row["overall_pick"]),
-            "torvik_name": str(row["torvik_player_name"]),
+            "player_id": str(row["player_id"]),
+            "name": str(row["player_name"]),
+            "school": str(row["team"]),
+            "season": season,
+            "class_year": str(row.get("class_year", "")),
+            "source_role": str(row.get("source_role", "")),
+            "draft_year": draft["draft_year"] if draft else None,
+            "actual_pick": draft["actual_pick"] if draft else None,
+            "draft_name": draft["draft_name"] if draft else None,
         }
         for feature in features:
             value = pd.to_numeric(pd.Series([row.get(feature)]), errors="coerce").iloc[0]
             profile[feature] = float(value) if pd.notna(value) else None
         profiles.append(profile)
-    write_json(output_path, {"features": features, "players": profiles})
+    profiles.sort(key=lambda p: (p["name"].casefold(), p["season"], p["school"].casefold()))
+    write_json(output_path, {
+        "features": features,
+        "player_count": len(profiles),
+        "seasons": sorted({p["season"] for p in profiles}),
+        "players": profiles,
+    })
 
 
 def main() -> None:
@@ -355,7 +387,7 @@ def main() -> None:
     browser_dir = ROOT / "site/data"
     browser_dir.mkdir(parents=True, exist_ok=True)
     export_browser_model(selected, features, len(train), browser_dir / "model.json")
-    export_browser_profiles(data, features, browser_dir / "players.json")
+    export_browser_profiles(college, matches, features, browser_dir / "players.json")
     write_json(browser_dir / "metrics.json", {
         "holdout_metrics": score(y_holdout, predictions),
         "baseline_metrics": score(y_holdout, baseline_predictions),
