@@ -1,0 +1,50 @@
+name: 2024-2025 demo model
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/demo-model.yml"
+      - "data/demo/verified_draft_picks_2024_2025.csv"
+      - "data/processed/college_2024_phase1.csv"
+      - "data/processed/college_2025_phase1.csv"
+      - "scripts/train_demo_model.py"
+      - "tests/test_demo_model.py"
+      - "requirements.txt"
+
+permissions:
+  contents: read
+
+jobs:
+  train-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Verify 2024-2025 draft matches and train demo
+        run: python scripts/train_demo_model.py
+      - name: Run tests
+        run: pytest -q
+      - name: Upload verified matches, predictions, and model metrics
+        uses: actions/upload-artifact@v4
+        with:
+          name: nba-predict-2024-2025-demo
+          path: |
+            data/processed/demo_verified_draft_matches.csv
+            data/processed/demo_draft_match_audit.csv
+            data/processed/demo_2025_holdout_predictions.csv
+            models/demo_draft_slot_model.joblib
+            reports/demo_match_audit.json
+            reports/demo_training_metrics.json
+            reports/demo_training_status.json
+          if-no-files-found: warn
+          retention-days: 30
