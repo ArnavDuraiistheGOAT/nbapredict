@@ -38,9 +38,9 @@ True possession-normalized per-100 features were unavailable in these two source
 | 8 | 55,207.8 | 0.030 | 7.9% |
 
 Additional diagnostics:
-- Mean pairwise seed stability ARI: **0.621** (moderate; not strong enough to treat labels as settled).
-- Agreement between labels from UMAP-space and scaled-space GMMs: **0.287** (low; the embedding materially changes assignments).
-- Height confounding: 4 of 5 soft archetype memberships had absolute Spearman correlation with height above 0.4. Height was not a clustering input, but the learned skill profiles still track size strongly.
+- Mean pairwise seed stability ARI: **0.984** in the current committed audit (high repeatability across the tested seeds; this does not imply that the groups are valid basketball archetypes).
+- Agreement between labels from UMAP-space and scaled-space GMMs: **0.271** (low; the embedding materially changes assignments).
+- Height confounding: all 5 of 5 soft archetype memberships had absolute Spearman correlation with height above 0.4 (rho values: -0.485, +0.698, -0.759, +0.546, -0.488). Height was not a clustering input, but the learned skill profiles still track size strongly.
 
 ## What this means
 
