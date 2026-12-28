@@ -157,6 +157,30 @@ This is an independent educational research project, not an NBA-affiliated scout
 
 Generated model outputs are committed under `artifacts/phase1_combined/` and `artifacts/phase2_exploratory/` by the exploratory workflow.
 
-## Phase 3: historical draft matching and validation
+## Phase 3: historical draft matching and NBA role outcomes
 
-Phase 3 data preparation is defined in [reports/phase3_plan.md](reports/phase3_plan.md). The [Phase 3 historical data workflow](.github/workflows/phase3-historical-data.yml) downloads 2010–2025 Torvik seasons and NBA DraftHistory records, creates candidate college-to-draft matches, and uploads the source/review files as a GitHub Actions artifact. It deliberately does not approve matches automatically. Download the artifact from the workflow run, manually verify candidates, and add confirmed rows to `data/draft_match_overrides.csv` before running the time-based 2014–2021 training / 2022–2025 holdout evaluation. NBA year 1–3 outcome data and pre-defined role labels are also required; draft history alone is not enough to claim predictive performance.
+Phase 3 now has separate historical-college, NBA-outcome, and model-training jobs in the Phase 3 workflow.
+
+### Data and identity rules
+
+- Reuses the standardized 2024 and 2025 Phase 1 exports already in data/processed/.
+- Attempts to retrieve missing historical Torvik seasons. If the provider denies or blocks the request, it tries the documented toRvik/CBBStat player-season API; unavailable seasons are recorded in historical_data_audit.json, never imputed.
+- Draft-history matching is based on official NBA person IDs plus candidate name/college evidence. Exact name matches are suggestions only.
+- data/draft_match_overrides.csv is the only place where a human-approved college-to-NBA identity is recorded. An approved match must identify the player's final pre-draft season and include a review note.
+- The workflow preserves partial college outputs if the NBA draft-history endpoint is unavailable. It does not manufacture empty draft labels or pretend missing seasons were collected.
+
+### NBA outcomes and model definition
+
+The NBA outcome pipeline requests regular-season player statistics by NBA season and joins them to draft picks by official NBA person ID. Its supervised target is **cumulative NBA regular-season minutes across the first three completed seasons after the draft**. Minutes are a role-opportunity proxy, not a direct measure of player quality.
+
+- Training classes: 2014–2021.
+- Chronological holdout: 2022–2023, the latest classes with three completed NBA seasons in the current data window.
+- 2024–2025: retained as incomplete monitoring cohorts, not used as three-year labels.
+- Candidate models are compared using grouped cross-validation by draft year. The selected model is evaluated once on the chronological holdout and compared with a median baseline.
+- The model script refuses to train if verified identity matches, sufficient sample sizes, or complete NBA outcomes are missing.
+
+### Current limitations
+
+The last completed historical-data attempt reused 2024 and 2025 only (10,062 player-season rows) and could not retrieve 2010–2023 from the automated runner. The direct Torvik request returned HTTP 403, and the CBBStat fallback could not resolve from that runner. NBA Stats DraftHistory also timed out. Therefore **Phase 3 has not produced a verified training cohort or a trained model yet**. The new workflow is designed to report these blockers instead of silently training on incomplete data.
+
+See reports/phase3_plan.md for the complete checklist and data/SCHEMA.md for field definitions.
