@@ -154,3 +154,5 @@ README.md
 ~~~
 
 This is an independent educational research project, not an NBA-affiliated scouting product.
+
+Generated model outputs are committed under `artifacts/phase1_combined/` and `artifacts/phase2_exploratory/` by the exploratory workflow.
