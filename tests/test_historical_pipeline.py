@@ -2,6 +2,7 @@ import sys
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -126,3 +127,57 @@ def test_multi_team_stints_are_combined_without_averaging_attempt_rates():
     assert row["two_pa"] == 80
     assert row["three_pa"] == 40
     assert set(row["team"].split(" / ")) == {"School A", "School B"}
+
+
+def test_approved_override_rejects_nonfinal_pre_draft_season(tmp_path):
+    college = pd.DataFrame([
+        {"player_id": "torvik-1", "player_name": "Prospect A", "season": 2022},
+        {"player_id": "torvik-1", "player_name": "Prospect A", "season": 2023},
+        {"player_id": "torvik-1", "player_name": "Prospect A", "season": 2024},
+    ])
+    overrides = tmp_path / "overrides.csv"
+    pd.DataFrame([{
+        "nba_person_id": "1001",
+        "draft_year": "2024",
+        "torvik_player_id": "torvik-1",
+        "season": "2023",
+        "approved": "true",
+        "notes": "Incorrect earlier season.",
+    }]).to_csv(overrides, index=False)
+    with pytest.raises(ValueError, match="final pre-draft season"):
+        apply_approved_overrides(college, overrides)
+
+
+def test_approved_override_requires_review_note(tmp_path):
+    college = pd.DataFrame([
+        {"player_id": "torvik-1", "player_name": "Prospect A", "season": 2024},
+    ])
+    overrides = tmp_path / "overrides.csv"
+    pd.DataFrame([{
+        "nba_person_id": "1001",
+        "draft_year": "2024",
+        "torvik_player_id": "torvik-1",
+        "season": "2024",
+        "approved": "true",
+        "notes": "",
+    }]).to_csv(overrides, index=False)
+    with pytest.raises(ValueError, match="review note"):
+        apply_approved_overrides(college, overrides)
+
+
+def test_approved_override_checks_official_nba_person_id_and_draft_year(tmp_path):
+    college = pd.DataFrame([
+        {"player_id": "torvik-1", "player_name": "Prospect A", "season": 2024},
+    ])
+    overrides = tmp_path / "overrides.csv"
+    pd.DataFrame([{
+        "nba_person_id": "1001",
+        "draft_year": "2023",
+        "torvik_player_id": "torvik-1",
+        "season": "2024",
+        "approved": "true",
+        "notes": "Manually reviewed.",
+    }]).to_csv(overrides, index=False)
+    draft = pd.DataFrame([{"PERSON_ID": 1001, "draft_year": 2024}])
+    with pytest.raises(ValueError, match="does not match NBA draft history"):
+        apply_approved_overrides(college, overrides, draft)
