@@ -469,35 +469,76 @@ def apply_approved_overrides(
     if overrides.empty:
         result = college.copy()
         result["draft_year"] = pd.NA
+        result["nba_person_id"] = pd.NA
         return result
+    missing = sorted(set(required) - set(overrides.columns))
+    if missing:
+        raise ValueError(f"Draft override file is missing required columns: {missing}")
+
     approved = overrides[
         overrides["approved"].astype(str).str.strip().str.lower().isin({"1", "true", "yes", "y"})
     ].copy()
+    if approved.empty:
+        result = college.copy()
+        result["draft_year"] = pd.NA
+        result["nba_person_id"] = pd.NA
+        return result
+    if approved["nba_person_id"].duplicated().any():
+        raise ValueError("An NBA person ID appears more than once in approved overrides.")
+    if approved["torvik_player_id"].duplicated().any():
+        raise ValueError("A Torvik player ID appears more than once in approved overrides.")
+
     result = college.copy()
     result["draft_year"] = pd.NA
+    result["nba_person_id"] = pd.NA
+    result["season"] = pd.to_numeric(result["season"], errors="coerce")
+
     for row in approved.to_dict("records"):
+        person_id = str(row["nba_person_id"]).strip()
+        player_id = str(row["torvik_player_id"]).strip()
+        draft_year = int(row["draft_year"])
+        season = int(row["season"])
+        if not person_id or not player_id:
+            raise ValueError("Approved overrides require non-empty NBA and Torvik player IDs.")
+        if not str(row["notes"]).strip():
+            raise ValueError(f"Approved override for {person_id} requires a review note.")
+
         if draft_history is not None:
-            nba_rows = draft_history[
-                draft_history["PERSON_ID"].astype(str) == str(row["nba_person_id"])
-            ]
+            nba_ids = draft_history["PERSON_ID"].astype(str).str.replace(r"\.0$", "", regex=True)
+            nba_rows = draft_history[nba_ids == person_id]
             if nba_rows.empty:
-                raise ValueError(f"Override references unknown NBA person ID: {row['nba_person_id']}")
+                raise ValueError(f"Override references unknown NBA person ID: {person_id}")
             valid_years = pd.to_numeric(nba_rows["draft_year"], errors="coerce").dropna().astype(int)
-            if int(row["draft_year"]) not in set(valid_years):
+            if draft_year not in set(valid_years):
                 raise ValueError(
-                    f"Override draft year does not match NBA draft history for "
-                    f"person ID {row['nba_person_id']}"
+                    f"Override draft year does not match NBA draft history for person ID {person_id}"
                 )
+
+        player_rows = result[
+            (result["player_id"].astype(str) == player_id)
+            & (result["season"] <= draft_year)
+        ]
+        if player_rows.empty:
+            raise ValueError(f"No pre-draft Torvik seasons found for player ID {player_id}.")
+        final_pre_draft_season = int(player_rows["season"].max())
+        if season != final_pre_draft_season:
+            raise ValueError(
+                f"Override for Torvik player {player_id} uses season {season}, but the "
+                f"final pre-draft season is {final_pre_draft_season}."
+            )
+
         mask = (
-            (result["player_id"].astype(str) == str(row["torvik_player_id"]))
-            & (pd.to_numeric(result["season"], errors="coerce") == int(row["season"]))
+            (result["player_id"].astype(str) == player_id)
+            & (result["season"] == season)
         )
         if not mask.any():
             raise ValueError(
-                f"Approved override references missing Torvik player-season: "
-                f"{row['torvik_player_id']} / {row['season']}"
+                f"Approved override references missing Torvik player-season: {player_id} / {season}"
             )
-        result.loc[mask, "draft_year"] = int(row["draft_year"])
+        if result.loc[mask, "draft_year"].notna().any():
+            raise ValueError(f"Draft year already assigned to Torvik player-season {player_id} / {season}.")
+        result.loc[mask, "draft_year"] = draft_year
+        result.loc[mask, "nba_person_id"] = person_id
     return result
 
 
