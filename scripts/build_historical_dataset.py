@@ -215,6 +215,14 @@ def download_torvik_seasons(
                 frames.append(frame)
                 print(f"Using cached Torvik {year}: {len(frame):,} rows")
                 continue
+        cbbstat_cache = raw_dir / f"cbbstat_{year}_advanced.csv"
+        if cbbstat_cache.exists():
+            frame = pd.read_csv(cbbstat_cache)
+            required_cached = {"player_name", "player_id", "year", "team", "conf"}
+            if required_cached.issubset(frame.columns):
+                frames.append(frame)
+                print(f"Using cached CBBStat {year}: {len(frame):,} rows")
+                continue
         # If the provider blocks automated requests, accept a CSV downloaded
         # manually in a browser as data/raw/torvik/torvik_YEAR.csv.
         browser_download = raw_dir / f"torvik_{year}.csv"
