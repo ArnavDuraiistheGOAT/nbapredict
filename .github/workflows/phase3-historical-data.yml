@@ -9,6 +9,7 @@ on:
       - "scripts/build_historical_dataset.py"
       - "scripts/map_torvik_to_phase1.py"
       - "scripts/build_nba_outcomes.py"
+      - "scripts/train_outcome_model.py"
       - "tests/test_nba_outcomes.py"
       - "data/draft_match_overrides.csv"
 
@@ -74,6 +75,7 @@ jobs:
             data/processed/college_player_seasons.csv
             data/processed/draft_match_review.csv
             data/processed/college_player_seasons_draft_matched.csv
+            data/processed/historical_data_audit.json
             data/raw/nba_draft_history.csv
             data/draft_match_overrides.csv
           if-no-files-found: error
@@ -128,4 +130,45 @@ jobs:
             data/processed/nba_draft_outcomes_3yr.csv
             data/processed/nba_data_audit.json
           if-no-files-found: error
+          retention-days: 30
+
+  train-outcome-model:
+    needs: [build-historical-review, build-nba-outcomes]
+    if: \${{ needs.build-historical-review.result == 'success' && needs.build-nba-outcomes.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Download verified Phase 3 inputs
+        uses: actions/download-artifact@v4
+        with:
+          name: nba-predict-phase3-historical-review
+          path: data
+      - name: Download NBA outcome labels
+        uses: actions/download-artifact@v4
+        with:
+          name: nba-predict-phase3-nba-outcomes
+          path: data
+          merge-multiple: true
+      - name: Train and evaluate chronological prospect model
+        run: |
+          python scripts/train_outcome_model.py
+      - name: Upload Phase 3 model and evaluation
+        uses: actions/upload-artifact@v4
+        with:
+          name: nba-predict-phase3-model
+          path: |
+            models/phase3_nba_minutes_model.joblib
+            data/processed/phase3_holdout_predictions.csv
+            reports/phase3_training_metrics.json
+            reports/phase3_training_status.json
+          if-no-files-found: warn
           retention-days: 30
