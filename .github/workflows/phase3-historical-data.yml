@@ -8,6 +8,8 @@ on:
       - ".github/workflows/phase3-historical-data.yml"
       - "scripts/build_historical_dataset.py"
       - "scripts/map_torvik_to_phase1.py"
+      - "scripts/build_nba_outcomes.py"
+      - "tests/test_nba_outcomes.py"
       - "data/draft_match_overrides.csv"
 
 permissions:
@@ -35,12 +37,14 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           import pandas as pd
+          import json
 
           required = [
               Path("data/processed/college_player_seasons.csv"),
               Path("data/processed/draft_match_review.csv"),
               Path("data/processed/college_player_seasons_draft_matched.csv"),
               Path("data/raw/nba_draft_history.csv"),
+              Path("data/processed/historical_data_audit.json"),
           ]
           missing = [str(path) for path in required if not path.exists()]
           if missing:
@@ -50,10 +54,15 @@ jobs:
           review = pd.read_csv(required[1])
           matched = pd.read_csv(required[2])
           draft = pd.read_csv(required[3])
+          audit = json.loads(required[4].read_text())
           print(f"College player-seasons: {len(college):,}")
           print(f"NBA draft records: {len(draft):,}")
           print(f"Manual-review candidates: {len(review):,}")
           print(f"Approved draft-year player-seasons: {matched['draft_year'].notna().sum():,}")
+          print(f"Available college seasons: {audit['available_seasons']}")
+          print(f"Missing college seasons: {audit['missing_seasons']}")
+          if audit["missing_seasons"]:
+              print("Historical coverage is incomplete; do not train the 2014-2021 model yet.")
           if matched["draft_year"].notna().sum() == 0:
               print("No matches approved yet. This is expected; manual review is required.")
           PY
@@ -67,5 +76,56 @@ jobs:
             data/processed/college_player_seasons_draft_matched.csv
             data/raw/nba_draft_history.csv
             data/draft_match_overrides.csv
+          if-no-files-found: error
+          retention-days: 30
+
+  build-nba-outcomes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Download NBA draft history and first-three-season stats
+        run: |
+          python scripts/build_nba_outcomes.py --start-draft-year 2014 --end-draft-year 2025 --start-nba-season 2014 --end-nba-season 2025 --complete-through-start-year 2025
+      - name: Validate NBA outcome coverage
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          import pandas as pd
+
+          outcomes_path = Path("data/processed/nba_draft_outcomes_3yr.csv")
+          audit_path = Path("data/processed/nba_data_audit.json")
+          if not outcomes_path.exists() or not audit_path.exists():
+              raise SystemExit("Missing NBA outcome outputs.")
+          outcomes = pd.read_csv(outcomes_path)
+          audit = json.loads(audit_path.read_text())
+          complete = outcomes[outcomes["outcome_complete_3yr"] == True]
+          print(f"Draft picks: {len(outcomes):,}")
+          print(f"Complete three-year outcomes: {len(complete):,}")
+          print(f"Incomplete recent outcomes: {len(outcomes) - len(complete):,}")
+          print(f"NBA seasons downloaded: {audit['nba_player_season_coverage']}")
+          if complete.empty:
+              raise SystemExit("No complete three-year outcomes were produced.")
+          if not complete["draft_year"].between(2014, 2023).all():
+              raise SystemExit("Unexpected draft-year range in complete outcomes.")
+          PY
+      - name: Upload NBA outcome datasets
+        uses: actions/upload-artifact@v4
+        with:
+          name: nba-predict-phase3-nba-outcomes
+          path: |
+            data/raw/nba_draft_history.csv
+            data/raw/nba_player_season_stats.csv
+            data/processed/nba_draft_outcomes_3yr.csv
+            data/processed/nba_data_audit.json
           if-no-files-found: error
           retention-days: 30
