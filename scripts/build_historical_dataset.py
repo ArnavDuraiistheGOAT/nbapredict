@@ -107,10 +107,19 @@ def parse_torvik_csv(text: str, year: int) -> pd.DataFrame:
     return frame
 
 
-def download_torvik_seasons(start_year: int, end_year: int, raw_dir: Path) -> list[pd.DataFrame]:
+def download_torvik_seasons(
+    start_year: int, end_year: int, raw_dir: Path, skip_years: set[int] | None = None
+) -> list[pd.DataFrame]:
     raw_dir.mkdir(parents=True, exist_ok=True)
     frames = []
+    skip_years = skip_years or set()
+    provider_blocked = False
     for year in range(start_year, end_year + 1):
+        if year in skip_years:
+            continue
+        if provider_blocked:
+            print(f"Skipping Torvik {year}: provider access was blocked earlier in this run")
+            continue
         output = raw_dir / f"torvik_{year}_labeled.csv"
         if year == 2025:
             existing_2025 = ROOT / "data/raw/college_2025_labeled.csv"
@@ -140,7 +149,13 @@ def download_torvik_seasons(start_year: int, end_year: int, raw_dir: Path) -> li
             print(f"Processed browser-downloaded Torvik {year}: {len(frame):,} rows")
             continue
 
-        text = fetch_text(TORVIK_URL.format(year=year))
+        try:
+            text = fetch_text(TORVIK_URL.format(year=year))
+        except RuntimeError as exc:
+            print(f"Could not retrieve Torvik {year}: {exc}")
+            if "403" in str(exc):
+                provider_blocked = True
+            continue
         frame = parse_torvik_csv(text, year)
         frame.to_csv(output, index=False)
         frames.append(frame)
@@ -404,23 +419,68 @@ def main() -> None:
     raw_dir = ROOT / "data/raw/torvik"
     processed_dir = ROOT / "data/processed"
     processed_dir.mkdir(parents=True, exist_ok=True)
-    frames = download_torvik_seasons(args.start_year, args.end_year, raw_dir)
-    if not frames:
-        raise RuntimeError(
-            f"No Torvik season files were available for {args.start_year}-{args.end_year}; "
-            "refusing to create empty Phase 3 outputs."
-        )
-
     mapped_frames = []
+    preprocessed_years = set()
+    for year in range(args.start_year, args.end_year + 1):
+        preprocessed_path = processed_dir / f"college_{year}_phase1.csv"
+        if not preprocessed_path.exists():
+            continue
+        mapped = pd.read_csv(preprocessed_path)
+        required = {"player_id", "player_name", "season"}
+        if not required.issubset(mapped.columns):
+            raise ValueError(f"{preprocessed_path} is missing required columns: {sorted(required - set(mapped.columns))}")
+        mapped["source"] = mapped.get("source", "Previously validated Phase 1 Torvik export")
+        mapped_frames.append(mapped)
+        preprocessed_years.add(year)
+        print(f"Reused standardized Phase 1 season {year}: {len(mapped):,} rows")
+
+    frames = download_torvik_seasons(
+        args.start_year, args.end_year, raw_dir, skip_years=preprocessed_years
+    )
     for frame in frames:
         aggregated = aggregate_player_team_stints(frame)
         mapped = map_torvik_to_phase1(aggregated)
         mapped["source"] = "Bart Torvik getadvstats.php"
         mapped_frames.append(mapped)
+
+    if not mapped_frames:
+        raise RuntimeError(
+            f"No usable college player-season data exists for {args.start_year}-{args.end_year}; "
+            "refusing to create empty Phase 3 outputs."
+        )
+
     college = pd.concat(mapped_frames, ignore_index=True)
     college["season"] = pd.to_numeric(college["season"], errors="coerce").astype("Int64")
+    if college["player_id"].isna().any() or college["season"].isna().any():
+        raise ValueError("College dataset contains missing player IDs or seasons.")
+    duplicate_keys = college.duplicated(["player_id", "season"], keep=False)
+    if duplicate_keys.any():
+        sample = college.loc[duplicate_keys, ["player_id", "player_name", "season"]].head(10)
+        raise ValueError(f"Duplicate player-season keys remain after aggregation:\\n{sample.to_string(index=False)}")
+
+    available_years = sorted(
+        int(year) for year in college["season"].dropna().unique()
+    )
+    requested_years = set(range(args.start_year, args.end_year + 1))
+    missing_years = sorted(requested_years - set(available_years))
+    audit = {
+        "requested_seasons": [args.start_year, args.end_year],
+        "available_seasons": available_years,
+        "missing_seasons": missing_years,
+        "player_season_rows": int(len(college)),
+        "unique_players": int(college["player_id"].nunique()),
+        "duplicate_player_season_keys": int(duplicate_keys.sum()),
+        "source_note": "Previously validated Phase 1 exports are reused; missing Torvik seasons are reported and never imputed.",
+        "historical_coverage_complete": len(missing_years) == 0,
+    }
+    import json
+    (processed_dir / "historical_data_audit.json").write_text(
+        json.dumps(audit, indent=2), encoding="utf-8"
+    )
     college.to_csv(processed_dir / "college_player_seasons.csv", index=False)
-    print(f"Saved {len(college):,} standardized player-season rows.")
+    print(f"Saved {len(college):,} standardized player-season rows across {len(available_years)} seasons.")
+    if missing_years:
+        print(f"WARNING: missing college seasons: {missing_years}")
 
     draft = load_nba_draft_history(ROOT / "data/raw/nba_draft_history.csv")
     print(f"Downloaded {len(draft):,} NBA draft records.")
