@@ -2,7 +2,7 @@
 
 A basketball scouting research project designed to group college prospects by playing style, connect those profiles to historical NBA outcomes, and estimate plausible NBA role distributions—not simplistic "bust/star" labels.
 
-**Current scope: Phase 1 only.** The previous NBA points-prediction website has been removed and replaced by a Python data-preparation project. Clustering, NBA outcome mapping, comps, and Streamlit will be built in later phases.
+**Current scope: Phases 1–2 implemented; Phase 3 validation and NBA outcome mapping are next.** The project includes data preparation, UMAP dimensionality reduction, Gaussian Mixture archetype clustering, soft memberships, cluster diagnostics, and a command-line runner. Results remain exploratory until verified draft-year labels support time-based evaluation.
 
 ## Five-phase roadmap
 
@@ -108,6 +108,21 @@ Outputs:
 - artifacts/phase1/phase1_audit.json
 
 The feature CSV is intentionally unscaled. The reusable FeaturePreprocessor in src/draft_archetypes/phase1.py supports RobustScaler (default) and StandardScaler. Fit it only on training classes (2014–2021 in Phase 3), never on all years before the time split.
+
+## Phase 2: UMAP + soft archetype clustering
+
+Phase 2 is implemented in `src/draft_archetypes/phase2.py` and `scripts/run_phase2.py`. It uses preprocessing fitted only on training rows, a five-dimensional UMAP embedding, Gaussian Mixture Models for soft memberships, BIC-based component selection in scaled feature space, and stability/size-confounding diagnostics.
+
+Run an explicitly exploratory model on the currently available single-season dataset:
+
+~~~bash
+python scripts/run_phase1.py --input data/processed/college_2025_phase1.csv
+python scripts/run_phase2.py --input artifacts/phase1/college_features_unscaled.csv --exploratory
+~~~
+
+The runner writes memberships, GMM selection scores, cluster profiles, a size-confounding report, the fitted model, and a JSON audit to `artifacts/phase2/`.
+
+**Important:** `--exploratory` is for inspecting patterns only. It is not draft-outcome validation or evidence of predictive performance. The default runner requires approved draft-year labels and fits only the specified 2014–2021 draft classes. Use that mode after the historical draft matches have been manually verified.
 
 ## Research red flags
 
