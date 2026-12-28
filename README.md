@@ -2,7 +2,7 @@
 
 A basketball scouting research project designed to group college prospects by playing style, connect those profiles to historical NBA outcomes, and estimate plausible NBA role distributions—not simplistic "bust/star" labels.
 
-**Current scope: Phases 1–2 implemented; Phase 3 validation and NBA outcome mapping are next.** The project includes data preparation, UMAP dimensionality reduction, Gaussian Mixture archetype clustering, soft memberships, cluster diagnostics, and a command-line runner. Results remain exploratory until verified draft-year labels support time-based evaluation.
+**Current scope: Phases 1–2 exploratory implementation completed; Phase 2 cluster review documented; Phase 3 data matching and time-based validation are in progress.** The project includes data preparation, UMAP dimensionality reduction, Gaussian Mixture archetype clustering, soft memberships, cluster diagnostics, and a command-line runner. Results remain exploratory until verified draft-year labels support time-based evaluation.
 
 ## Five-phase roadmap
 
@@ -124,7 +124,7 @@ The runner writes memberships, GMM selection scores, cluster profiles, a size-co
 
 **Important:** `--exploratory` is for inspecting patterns only. It is not draft-outcome validation or evidence of predictive performance. The default runner requires approved draft-year labels and fits only the specified 2014–2021 draft classes. Use that mode after the historical draft matches have been manually verified.
 
-The latest automated 2024–2025 exploratory run and its diagnostic interpretation are documented in [reports/phase2_exploratory_2024_2025.md](reports/phase2_exploratory_2024_2025.md). The workflow uploads the fitted model and CSV/JSON diagnostics as a downloadable GitHub Actions artifact; see [the completed run](https://github.com/ArnavDuraiistheGOAT/nbapredict/actions/runs/52219270743).
+The latest automated 2024–2025 exploratory run is documented in [reports/phase2_exploratory_2024_2025.md](reports/phase2_exploratory_2024_2025.md). The player-level cluster interpretation, raw weighted profiles, and current size-confounding diagnostics are documented in [reports/phase2_cluster_review.md](reports/phase2_cluster_review.md). The workflow uploads the fitted model and CSV/JSON diagnostics as a downloadable GitHub Actions artifact; see [the completed run](https://github.com/ArnavDuraiistheGOAT/nbapredict/actions/runs/52219270743).
 
 ## Research red flags
 
