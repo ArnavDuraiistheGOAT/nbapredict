@@ -182,6 +182,63 @@ def write_json(path: Path, payload: dict) -> None:
     path.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
 
 
+
+def export_browser_model(estimator, features: list[str], output_path: Path) -> None:
+    """Export the fitted Extra Trees pipeline as JSON for static-browser inference."""
+    pipeline = estimator.regressor_
+    imputer = pipeline.named_steps["imputer"]
+    forest = pipeline.named_steps["model"]
+    trees = []
+    for fitted_tree in forest.estimators_:
+        tree = fitted_tree.tree_
+        trees.append({
+            "left": tree.children_left.tolist(),
+            "right": tree.children_right.tolist(),
+            "feature": tree.feature.tolist(),
+            "threshold": tree.threshold.tolist(),
+            "value": tree.value[:, 0, 0].tolist(),
+        })
+    indicator = imputer.indicator_
+    payload = {
+        "model": "Extra Trees",
+        "target": "Estimated draft pick number (lower means earlier selection)",
+        "features": features,
+        "imputer_medians": [
+            float(value) if np.isfinite(value) else 0.0
+            for value in imputer.statistics_
+        ],
+        "missing_indicator_features": (
+            indicator.features_.astype(int).tolist()
+            if indicator is not None else []
+        ),
+        "trees": trees,
+        "training_year": TRAIN_YEAR,
+        "holdout_year": HOLDOUT_YEAR,
+        "training_rows": int(getattr(forest, "n_features_in_", 0) and 43),
+        "prediction_transform": "expm1(mean(tree predictions on log1p draft pick))",
+        "note": "Demo only: trained on 2024 NCAA draft picks; evaluated on 2025. Not an NBA career or role prediction.",
+    }
+    write_json(output_path, payload)
+
+
+def export_browser_profiles(data: pd.DataFrame, features: list[str], output_path: Path) -> None:
+    """Export the matched college profiles for the interactive prospect selector."""
+    profiles = []
+    for _, row in data.iterrows():
+        profile = {
+            "name": str(row["nba_player_name"]),
+            "school": str(row["school"]),
+            "draft_year": int(row["draft_year"]),
+            "actual_pick": int(row["overall_pick"]),
+            "torvik_name": str(row["torvik_player_name"]),
+        }
+        for feature in features:
+            value = pd.to_numeric(pd.Series([row.get(feature)]), errors="coerce").iloc[0]
+            profile[feature] = float(value) if pd.notna(value) else None
+        profiles.append(profile)
+    write_json(output_path, {"features": features, "players": profiles})
+
+
 def main() -> None:
     picks = pd.read_csv(PICKS_PATH, dtype={"torvik_name_alias": str})
     college_frames = [pd.read_csv(path) for path in COLLEGE_PATHS]
@@ -295,6 +352,18 @@ def main() -> None:
         output_dir / "demo_2025_holdout_predictions.csv", index=False
     )
     joblib.dump(selected, model_dir / "demo_draft_slot_model.joblib")
+    browser_dir = ROOT / "site/data"
+    browser_dir.mkdir(parents=True, exist_ok=True)
+    export_browser_model(selected, features, browser_dir / "model.json")
+    export_browser_profiles(data, features, browser_dir / "players.json")
+    write_json(browser_dir / "metrics.json", {
+        "holdout_metrics": score(y_holdout, predictions),
+        "baseline_metrics": score(y_holdout, baseline_predictions),
+        "selected_model": selected_name,
+        "training_rows": int(len(train)),
+        "holdout_rows": int(len(holdout)),
+        "features": features,
+    })
 
     metrics = {
         "status": "trained",
