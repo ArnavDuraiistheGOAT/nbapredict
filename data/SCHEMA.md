@@ -50,21 +50,25 @@ Preferred exposure field: player_possessions. If unavailable, provide team_posse
 ## Data consistency
 
 - Record source name, URL, retrieval date, license/terms, and metric definitions in a provenance manifest.
-- Convert all percentage metrics to one convention (preferably 0–1) before combining sources. Derived attempt rates are 0–1.
+- Convert percentage metrics to one convention (0–1) before combining sources.
+- Values outside 0–1 for percentage/proportion features are marked missing, not clipped; inspect the raw source before attempting a correction.
+- FTA/FGA can legitimately exceed 1 and must not be capped. 3PA/FGA and rim attempts/FGA are subset ratios and should remain between 0 and 1.
+- A 0-0 height is treated as missing. Plausible tall heights (for example, 7-5) are retained; do not impose an arbitrary height ceiling.
 - Use one consistent provider/definition across draft classes.
 - Preserve raw columns; never overwrite source data with adjusted values.
 
 ## Current Bart Torvik 2025 mapping
 
-The mapper in scripts/map_torvik_to_phase1.py creates data/processed/college_2025_phase1.csv from data/raw/college_2025_labeled.csv.
+The season-agnostic mapper in scripts/map_torvik_to_phase1.py creates a standardized file from any labeled season export. Pass explicit --input and --output paths.
 
 - Converts Torvik percentage-point rates to 0–1 proportions; FT% is already represented as a 0–1 value in this export.
 - Derives 3PA/FGA, rim attempts/FGA, and FTA/FGA from documented attempt counts.
-- Converts height strings such as 6-4 to inches.
+- Converts height strings such as 6-4 to inches; 0-0 becomes missing, while plausible tall heights are retained.
 - Estimates total minutes as minutes per game × games and sets minutes_estimated=true.
 - Leaves draft_year, age, wingspan, SOS, and possession-normalized counting rates missing when they are not provided.
 - Retains source class and role labels as metadata only; neither is a clustering feature.
-- Does not use the 13 extra columns or infer their definitions.
+- Marks impossible percentage values outside 0–1 as missing without deleting the player row or clipping the value. FTA/FGA is not capped because it can legitimately exceed 1.
+- Does not use unverified extra columns or infer their definitions.
 - This export is one season only and includes general player rows, not a verified list of draft prospects. Draft-year and final-pre-draft-season matching is a separate data-join task.
 
 ## Historical draft matching
