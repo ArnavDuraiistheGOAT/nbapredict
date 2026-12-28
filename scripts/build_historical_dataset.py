@@ -405,6 +405,11 @@ def main() -> None:
     processed_dir = ROOT / "data/processed"
     processed_dir.mkdir(parents=True, exist_ok=True)
     frames = download_torvik_seasons(args.start_year, args.end_year, raw_dir)
+    if not frames:
+        raise RuntimeError(
+            f"No Torvik season files were available for {args.start_year}-{args.end_year}; "
+            "refusing to create empty Phase 3 outputs."
+        )
 
     mapped_frames = []
     for frame in frames:
