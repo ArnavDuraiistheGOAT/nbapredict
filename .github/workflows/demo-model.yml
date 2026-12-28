@@ -10,6 +10,7 @@ on:
       - "data/processed/college_2024_phase1.csv"
       - "data/processed/college_2025_phase1.csv"
       - "scripts/train_demo_model.py"
+      - "index.html"
       - "tests/test_demo_model.py"
       - "requirements.txt"
 
@@ -46,6 +47,9 @@ jobs:
             reports/demo_match_audit.json
             reports/demo_training_metrics.json
             reports/demo_training_status.json
+            site/data/model.json
+            site/data/players.json
+            site/data/metrics.json
           if-no-files-found: warn
           retention-days: 30
 
@@ -53,7 +57,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f data/processed/demo_verified_draft_matches.csv data/processed/demo_draft_match_audit.csv data/processed/demo_2025_holdout_predictions.csv models/demo_draft_slot_model.joblib reports/demo_match_audit.json reports/demo_training_metrics.json reports/demo_training_status.json
+          git add -f data/processed/demo_verified_draft_matches.csv data/processed/demo_draft_match_audit.csv data/processed/demo_2025_holdout_predictions.csv models/demo_draft_slot_model.joblib reports/demo_match_audit.json reports/demo_training_metrics.json reports/demo_training_status.json site/data/model.json site/data/players.json site/data/metrics.json
           if git diff --cached --quiet; then
             echo "No demo output changes to commit."
           else
