@@ -1,0 +1,16 @@
+{
+  "status": "complete",
+  "source_rows": 89,
+  "verified_matches": 89,
+  "unmatched_picks": 0,
+  "matches_by_draft_year": {
+    "2024": 43,
+    "2025": 46
+  },
+  "identity_rule": "unique normalized NBA.com draft player name + school matched to same-year Torvik player-season",
+  "nba_person_ids": "not required for draft-slot demo; no NBA career outcomes are joined",
+  "sources": [
+    "https://www.nba.com/news/2024-nba-draft-order",
+    "https://www.nba.com/news/2025-nba-draft-order"
+  ]
+}

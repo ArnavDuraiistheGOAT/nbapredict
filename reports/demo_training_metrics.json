@@ -1,0 +1,61 @@
+{
+  "status": "trained",
+  "model_type": "draft-slot regression demo",
+  "target": "overall_pick (lower number means selected earlier)",
+  "training_cohort": 2024,
+  "holdout_cohort": 2025,
+  "training_rows": 43,
+  "holdout_rows": 46,
+  "features": [
+    "usg_pct",
+    "ast_pct",
+    "tov_pct",
+    "three_pa_rate",
+    "rim_att_rate",
+    "ft_rate",
+    "ft_pct",
+    "stl_pct",
+    "blk_pct",
+    "oreb_pct",
+    "dreb_pct",
+    "bpm",
+    "obpm",
+    "dbpm",
+    "height_in",
+    "minutes_per_game",
+    "games"
+  ],
+  "selected_model": "extra_trees",
+  "cross_validation": [
+    {
+      "model": "ridge",
+      "cv_mae_mean_pick_slots": 17.483094697144466,
+      "cv_mae_std_pick_slots": 2.5170641327845393
+    },
+    {
+      "model": "random_forest",
+      "cv_mae_mean_pick_slots": 16.436566512589334,
+      "cv_mae_std_pick_slots": 2.595617929925722
+    },
+    {
+      "model": "extra_trees",
+      "cv_mae_mean_pick_slots": 16.168158480020615,
+      "cv_mae_std_pick_slots": 2.1612221844440396
+    }
+  ],
+  "holdout_metrics": {
+    "n": 46,
+    "mae_pick_slots": 14.884196802417959,
+    "rmse_pick_slots": 17.187155668708815,
+    "r2": -0.01957192899695448,
+    "spearman_rho": 0.06099290780141844
+  },
+  "median_baseline_metrics": {
+    "n": 46,
+    "mae_pick_slots": 14.73913043478261,
+    "rmse_pick_slots": 17.085462928415517,
+    "r2": -0.00754244255085923,
+    "spearman_rho": null
+  },
+  "caveat": "One draft class trains the model and one draft class is the holdout. This small two-cohort demo predicts draft selection slot, not NBA career minutes, player quality, or future NBA role. It is not a robust generalization claim."
+}
