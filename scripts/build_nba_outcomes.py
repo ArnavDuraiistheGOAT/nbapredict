@@ -220,6 +220,12 @@ def fetch_player_seasons(session, start_year: int, end_year: int) -> pd.DataFram
     return result
 
 
+def safe_float(value) -> float:
+    if value is None or pd.isna(value):
+        return 0.0
+    return float(value)
+
+
 def build_three_year_outcomes(
     draft: pd.DataFrame,
     player_seasons: pd.DataFrame,
@@ -263,9 +269,7 @@ def build_three_year_outcomes(
         totals = {}
         for col in COUNT_FIELDS:
             totals[col] = sum(
-                float(getattr(row, col, 0) or 0)
-                for row in player_rows
-                if pd.notna(getattr(row, col, 0))
+                safe_float(getattr(row, col, 0)) for row in player_rows
             )
         minutes = totals.get("MIN", 0.0)
         advanced_means = {}
@@ -293,7 +297,7 @@ def build_three_year_outcomes(
             "seasons_expected": "|".join(expected),
             "seasons_observed": "|".join(observed),
             "nba_seasons_played_observed": sum(
-                1 for row in player_rows if float(getattr(row, "GP", 0) or 0) > 0
+                1 for row in player_rows if safe_float(getattr(row, "GP", 0)) > 0
             ),
             "nba_observed_games": totals["GP"],
             "nba_observed_minutes": minutes,
