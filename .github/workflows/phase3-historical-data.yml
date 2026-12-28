@@ -1,0 +1,68 @@
+name: Phase 3 historical draft-match data
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/phase3-historical-data.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-historical-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Download historical college seasons and NBA draft history
+        run: |
+          python scripts/build_historical_dataset.py --start-year 2010 --end-year 2025
+      - name: Validate historical review outputs
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import pandas as pd
+
+          required = [
+              Path("data/processed/college_player_seasons.csv"),
+              Path("data/processed/draft_match_review.csv"),
+              Path("data/processed/college_player_seasons_draft_matched.csv"),
+              Path("data/raw/nba_draft_history.csv"),
+          ]
+          missing = [str(path) for path in required if not path.exists()]
+          if missing:
+              raise SystemExit(f"Missing expected Phase 3 outputs: {missing}")
+
+          college = pd.read_csv(required[0])
+          review = pd.read_csv(required[1])
+          matched = pd.read_csv(required[2])
+          draft = pd.read_csv(required[3])
+          print(f"College player-seasons: {len(college):,}")
+          print(f"NBA draft records: {len(draft):,}")
+          print(f"Manual-review candidates: {len(review):,}")
+          print(f"Approved draft-year player-seasons: {matched['draft_year'].notna().sum():,}")
+          if matched["draft_year"].notna().sum() == 0:
+              print("No matches approved yet. This is expected; manual review is required.")
+          PY
+      - name: Upload Phase 3 source and review files
+        uses: actions/upload-artifact@v4
+        with:
+          name: nba-predict-phase3-historical-review
+          path: |
+            data/processed/college_player_seasons.csv
+            data/processed/draft_match_review.csv
+            data/processed/college_player_seasons_draft_matched.csv
+            data/raw/nba_draft_history.csv
+            data/draft_match_overrides.csv
+          if-no-files-found: error
+          retention-days: 30
