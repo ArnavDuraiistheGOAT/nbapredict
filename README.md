@@ -113,7 +113,7 @@ The feature CSV is intentionally unscaled. The reusable FeaturePreprocessor in s
 
 Phase 2 is implemented in `src/draft_archetypes/phase2.py` and `scripts/run_phase2.py`. It uses preprocessing fitted only on training rows, a five-dimensional UMAP embedding, Gaussian Mixture Models for soft memberships, BIC-based component selection in scaled feature space, and stability/size-confounding diagnostics.
 
-Run an explicitly exploratory model on the currently available single-season dataset:
+Run an explicitly exploratory model on the available 2024–2025 datasets together (the repository also contains a GitHub Actions workflow that validates and combines them before fitting):
 
 ~~~bash
 python scripts/run_phase1.py --input data/processed/college_2025_phase1.csv
@@ -123,6 +123,8 @@ python scripts/run_phase2.py --input artifacts/phase1/college_features_unscaled.
 The runner writes memberships, GMM selection scores, cluster profiles, a size-confounding report, the fitted model, and a JSON audit to `artifacts/phase2/`.
 
 **Important:** `--exploratory` is for inspecting patterns only. It is not draft-outcome validation or evidence of predictive performance. The default runner requires approved draft-year labels and fits only the specified 2014–2021 draft classes. Use that mode after the historical draft matches have been manually verified.
+
+The latest automated 2024–2025 exploratory run and its diagnostic interpretation are documented in [reports/phase2_exploratory_2024_2025.md](reports/phase2_exploratory_2024_2025.md). The workflow uploads the fitted model and CSV/JSON diagnostics as a downloadable GitHub Actions artifact; see [the completed run](https://github.com/ArnavDuraiistheGOAT/nbapredict/actions/runs/52219270743).
 
 ## Research red flags
 
