@@ -49,31 +49,26 @@ SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
 
 
 def fetch_text(url: str, timeout: int = 45, retries: int = 3) -> str:
-    """Fetch Torvik CSV with a browser-impersonating TLS client.
+    """Fetch a Torvik CSV directly; do not require the homepage to be reachable.
 
-    Torvik may reject ordinary urllib requests with HTTP 405 even when the
-    same URL downloads normally in a browser. curl_cffi impersonates Chrome
-    and maintains the cookies received from the homepage.
+    GitHub-hosted runners can receive a 403 from the homepage even when a
+    direct CSV request is permitted. Each attempt uses a fresh browser-like
+    session and requests only the actual data URL. A blocked response is
+    reported clearly so the pipeline never mistakes HTML for a CSV.
     """
     headers = {
-        "Accept": "text/csv,application/json,text/plain,*/*",
+        "Accept": "text/csv,application/octet-stream,text/plain,*/*",
         "Accept-Language": "en-US,en;q=0.9",
-        "Referer": "https://barttorvik.com/",
-        "Sec-Fetch-Dest": "document",
-        "Sec-Fetch-Mode": "navigate",
-        "Sec-Fetch-Site": "same-origin",
-        "Upgrade-Insecure-Requests": "1",
+        "Referer": "https://barttorvik.com/getadvstats.php",
+        "User-Agent": (
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        ),
     }
     last_error = None
     for attempt in range(retries):
         try:
             with curl_requests.Session(impersonate="chrome") as session:
-                home = session.get(
-                    "https://barttorvik.com/",
-                    headers={"Accept": "text/html,application/xhtml+xml"},
-                    timeout=timeout,
-                )
-                home.raise_for_status()
                 response = session.get(url, headers=headers, timeout=timeout)
                 response.raise_for_status()
                 body = response.content.decode("utf-8-sig")
@@ -88,8 +83,9 @@ def fetch_text(url: str, timeout: int = 45, retries: int = 3) -> str:
                 time.sleep(2 ** attempt)
     raise RuntimeError(
         f"Could not download {url}: {last_error}. "
-        "If this persists, download the CSV in your browser and place it "
-        "in data/raw/torvik using the filename torvik_YEAR_labeled.csv."
+        "Torvik may block this runner. Supply the browser-downloaded CSV as "
+        "data/raw/torvik/torvik_YEAR.csv (headerless) or "
+        "data/raw/torvik/torvik_YEAR_labeled.csv (headered)."
     ) from last_error
 
 def parse_torvik_csv(text: str, year: int) -> pd.DataFrame:
