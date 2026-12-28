@@ -14,7 +14,7 @@ on:
       - "requirements.txt"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   train-demo:
@@ -48,3 +48,15 @@ jobs:
             reports/demo_training_status.json
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Commit generated demo outputs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f data/processed/demo_verified_draft_matches.csv data/processed/demo_draft_match_audit.csv data/processed/demo_2025_holdout_predictions.csv models/demo_draft_slot_model.joblib reports/demo_match_audit.json reports/demo_training_metrics.json reports/demo_training_status.json
+          if git diff --cached --quiet; then
+            echo "No demo output changes to commit."
+          else
+            git commit -m "Add trained 2024-2025 draft demo outputs"
+            git push
+          fi
