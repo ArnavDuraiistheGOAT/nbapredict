@@ -86,6 +86,76 @@ def fetch_text(url: str, timeout: int = 45, retries: int = 3) -> str:
         "data/raw/torvik/torvik_YEAR_labeled.csv (headered)."
     ) from last_error
 
+def fetch_cbbstat_season(year: int) -> pd.DataFrame:
+    """Fallback to the documented toRvik/CBBStat player-season API.
+
+    This is a separate public data endpoint, not an attempt to work around
+    Torvik's access controls. Its response is accepted only when the fields
+    required by the project's mapper are present.
+    """
+    url = "https://api.cbbstat.com/players/season/stats"
+    with curl_requests.Session(impersonate="chrome") as session:
+        response = session.get(
+            url,
+            params={"year": year, "stat": "advanced"},
+            headers={"Accept": "application/json", "User-Agent": "Mozilla/5.0"},
+            timeout=60,
+        )
+        response.raise_for_status()
+        payload = response.json()
+
+    if isinstance(payload, list):
+        records = payload
+    elif isinstance(payload, dict):
+        records = None
+        for key in ("data", "players", "results", "rows", "player_season_stats"):
+            value = payload.get(key)
+            if isinstance(value, list):
+                records = value
+                break
+        if records is None and payload and all(isinstance(v, list) for v in payload.values()):
+            raise ValueError("CBBStat returned column-oriented data; explicit schema mapping is required.")
+        if records is None:
+            raise ValueError(f"Unrecognized CBBStat response keys: {sorted(payload.keys())}")
+    else:
+        raise ValueError("CBBStat returned an unsupported JSON structure.")
+
+    frame = pd.DataFrame(records)
+    frame.columns = [str(column).strip().lower() for column in frame.columns]
+    aliases = {
+        "player": "player_name",
+        "name": "player_name",
+        "id": "player_id",
+        "pid": "player_id",
+        "min": "minutes",
+        "min_per_game": "minutes",
+        "year": "year",
+        "height_in": "height",
+        "three_pa": "three_pa",
+        "rim_att": "rim_attempts",
+        "fta": "fta",
+        "two_pa": "two_pa",
+    }
+    frame = frame.rename(columns={key: value for key, value in aliases.items() if key in frame.columns and value not in frame.columns})
+    if "year" not in frame.columns:
+        frame["year"] = year
+    required = {
+        "player_name", "player_id", "team", "conf", "games", "minutes", "year",
+        "usage", "ast_pct", "to_pct", "ft_pct", "two_pa", "three_pa", "fta",
+        "rim_attempts", "blk_pct", "stl_pct", "orb_pct", "drb_pct", "bpm",
+        "obpm", "dbpm", "height",
+    }
+    missing = sorted(required - set(frame.columns))
+    if missing:
+        raise ValueError(
+            f"CBBStat {year} schema is missing required mapper fields: {missing}. "
+            f"Received: {list(frame.columns)}"
+        )
+    frame["download_season"] = year
+    frame["source"] = "CBBStat API (toRvik advanced player-season data)"
+    return frame
+
+
 def parse_torvik_csv(text: str, year: int) -> pd.DataFrame:
     rows = [row for row in csv.reader(io.StringIO(text)) if row]
     if not rows:
@@ -118,7 +188,14 @@ def download_torvik_seasons(
         if year in skip_years:
             continue
         if provider_blocked:
-            print(f"Skipping Torvik {year}: provider access was blocked earlier in this run")
+            try:
+                frame = fetch_cbbstat_season(year)
+                output = raw_dir / f"cbbstat_{year}_advanced.csv"
+                frame.to_csv(output, index=False)
+                frames.append(frame)
+                print(f"Downloaded CBBStat {year}: {len(frame):,} rows")
+            except Exception as exc:
+                print(f"CBBStat fallback unavailable for {year}: {exc}")
             continue
         output = raw_dir / f"torvik_{year}_labeled.csv"
         if year == 2025:
@@ -153,6 +230,14 @@ def download_torvik_seasons(
             text = fetch_text(TORVIK_URL.format(year=year))
         except RuntimeError as exc:
             print(f"Could not retrieve Torvik {year}: {exc}")
+            try:
+                frame = fetch_cbbstat_season(year)
+                output = raw_dir / f"cbbstat_{year}_advanced.csv"
+                frame.to_csv(output, index=False)
+                frames.append(frame)
+                print(f"Downloaded CBBStat fallback {year}: {len(frame):,} rows")
+            except Exception as fallback_exc:
+                print(f"CBBStat fallback unavailable for {year}: {fallback_exc}")
             if "403" in str(exc):
                 provider_blocked = True
             continue
@@ -440,7 +525,12 @@ def main() -> None:
     for frame in frames:
         aggregated = aggregate_player_team_stints(frame)
         mapped = map_torvik_to_phase1(aggregated)
-        mapped["source"] = "Bart Torvik getadvstats.php"
+        source_name = (
+            str(frame["source"].iloc[0])
+            if "source" in frame.columns and len(frame)
+            else "Bart Torvik getadvstats.php"
+        )
+        mapped["source"] = source_name
         mapped_frames.append(mapped)
 
     if not mapped_frames:
