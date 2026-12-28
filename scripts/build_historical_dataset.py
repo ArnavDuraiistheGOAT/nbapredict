@@ -18,8 +18,6 @@ import re
 import time
 import unicodedata
 from pathlib import Path
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 
 from curl_cffi import requests as curl_requests
 
@@ -235,21 +233,30 @@ def normalize_name(value: object) -> str:
 
 
 def load_nba_draft_history(output: Path) -> pd.DataFrame:
-    # NBA Stats endpoint requires browser-like request headers.
+    # Use the same maintained HTTP client as the Torvik downloader so
+    # redirects, TLS negotiation, and response validation are consistent.
     headers = {
-        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120 Safari/537.36",
+        "User-Agent": (
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        ),
         "Accept": "application/json, text/plain, */*",
         "Referer": "https://www.nba.com/",
         "Origin": "https://www.nba.com",
+        "x-nba-stats-origin": "stats",
+        "x-nba-stats-token": "true",
     }
-    request = Request(NBA_DRAFT_URL, headers=headers)
     try:
-        with urlopen(request, timeout=60) as response:
-            payload = response.read().decode("utf-8")
+        with curl_requests.Session(impersonate="chrome") as session:
+            response = session.get(NBA_DRAFT_URL, headers=headers, timeout=60)
+            response.raise_for_status()
+            payload = response.text
     except Exception as exc:
         raise RuntimeError(
-            "NBA Stats DraftHistory download failed. Try again later; the endpoint "
-            "may temporarily block automated requests. No draft matches were created."
+            "NBA Stats DraftHistory download failed. The endpoint may be "
+            "temporarily unavailable or deny automated requests. No draft "
+            "matches were created; use a verified official NBA draft-history "
+            "export rather than guessing player identities."
         ) from exc
 
     import json
