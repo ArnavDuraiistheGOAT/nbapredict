@@ -1,0 +1,6 @@
+archetype,size_col,spearman_rho,p_value,size_flag
+archetype_0,height_in,-0.485,0.0,True
+archetype_1,height_in,0.698,0.0,True
+archetype_2,height_in,-0.759,0.0,True
+archetype_3,height_in,0.546,0.0,True
+archetype_4,height_in,-0.488,0.0,True
