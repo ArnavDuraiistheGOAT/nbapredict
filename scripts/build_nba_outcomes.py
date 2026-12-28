@@ -337,26 +337,64 @@ def main() -> None:
     processed_dir = ROOT / "data/processed"
     raw_dir.mkdir(parents=True, exist_ok=True)
     processed_dir.mkdir(parents=True, exist_ok=True)
-
-    with curl_requests.Session(impersonate="chrome") as session:
-        draft = fetch_draft_history(session)
-        draft = draft[draft["draft_year"].between(args.start_draft_year, args.end_draft_year)]
+    draft = None
+    seasons = None
+    try:
+        with curl_requests.Session(impersonate="chrome") as session:
+            draft = fetch_draft_history(session)
+            draft = draft[draft["draft_year"].between(args.start_draft_year, args.end_draft_year)]
+            if draft.empty:
+                raise RuntimeError("NBA Stats returned no draft picks for the requested years.")
+            draft.to_csv(raw_dir / "nba_draft_history.csv", index=False)
+            print(f"Saved {len(draft):,} official NBA draft picks.")
+            seasons = fetch_player_seasons(session, args.start_nba_season, args.end_nba_season)
+        if seasons.empty:
+            raise RuntimeError("NBA Stats returned no player-season rows.")
+        seasons.to_csv(raw_dir / "nba_player_season_stats.csv", index=False)
+        outcomes = build_three_year_outcomes(
+            draft,
+            seasons,
+            args.start_draft_year,
+            args.end_draft_year,
+            args.complete_through_start_year,
+        )
+        outcomes.to_csv(processed_dir / "nba_draft_outcomes_3yr.csv", index=False)
+    except Exception as exc:
+        print(f"NBA outcome data unavailable or incomplete: {exc}")
+        if draft is None:
+            draft = pd.DataFrame(columns=[
+                "PERSON_ID", "PLAYER_NAME", "SEASON", "draft_year", "OVERALL_PICK",
+                "ROUND_NUMBER", "ORGANIZATION",
+            ])
+        if seasons is None:
+            seasons = pd.DataFrame(columns=["PLAYER_ID", "PLAYER_NAME", "season"])
         draft.to_csv(raw_dir / "nba_draft_history.csv", index=False)
-        print(f"Saved {len(draft):,} official NBA draft picks.")
-        seasons = fetch_player_seasons(session, args.start_nba_season, args.end_nba_season)
-
-    seasons.to_csv(raw_dir / "nba_player_season_stats.csv", index=False)
-    outcomes = build_three_year_outcomes(
-        draft,
-        seasons,
-        args.start_draft_year,
-        args.end_draft_year,
-        args.complete_through_start_year,
-    )
-    outcomes.to_csv(processed_dir / "nba_draft_outcomes_3yr.csv", index=False)
+        seasons.to_csv(raw_dir / "nba_player_season_stats.csv", index=False)
+        empty_outcomes = pd.DataFrame(columns=[
+            "nba_person_id", "nba_player_name", "draft_year",
+            "outcome_complete_3yr", "nba_3yr_total_min",
+        ])
+        empty_outcomes.to_csv(processed_dir / "nba_draft_outcomes_3yr.csv", index=False)
+        audit = {
+            "status": "blocked",
+            "draft_year_range": [args.start_draft_year, args.end_draft_year],
+            "nba_season_range": [args.start_nba_season, args.end_nba_season],
+            "complete_through_start_year": args.complete_through_start_year,
+            "draft_picks": int(len(draft)),
+            "nba_player_season_rows": int(len(seasons)),
+            "nba_player_season_coverage": sorted(seasons["season"].dropna().unique().tolist())
+            if "season" in seasons else [],
+            "error": str(exc),
+            "note": "No complete NBA outcome labels were fabricated; supervised training must remain blocked.",
+        }
+        (processed_dir / "nba_data_audit.json").write_text(
+            json.dumps(audit, indent=2, default=str), encoding="utf-8"
+        )
+        return
 
     complete = outcomes[outcomes["outcome_complete_3yr"]]
     audit = {
+        "status": "complete",
         "draft_year_range": [args.start_draft_year, args.end_draft_year],
         "nba_season_range": [args.start_nba_season, args.end_nba_season],
         "complete_through_start_year": args.complete_through_start_year,
