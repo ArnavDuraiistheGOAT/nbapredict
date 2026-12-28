@@ -221,6 +221,9 @@ def main() -> None:
 
     college["player_id"] = college["player_id"].astype(str)
     college["season"] = pd.to_numeric(college["season"], errors="coerce").astype(int)
+    # The Phase 1 input has an intentionally blank draft_year column; retain
+    # the verified draft year from the official pick table only.
+    college = college.drop(columns=["draft_year"], errors="ignore")
     data = matches.merge(
         college,
         left_on=["torvik_player_id", "season"],
