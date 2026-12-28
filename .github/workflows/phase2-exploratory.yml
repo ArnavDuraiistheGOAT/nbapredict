@@ -1,0 +1,71 @@
+name: Phase 2 exploratory clustering
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/phase2-exploratory.yml"
+      - "data/processed/college_2024_phase1.csv"
+      - "data/processed/college_2025_phase1.csv"
+      - "scripts/run_phase1.py"
+      - "scripts/run_phase2.py"
+      - "src/draft_archetypes/phase1.py"
+      - "src/draft_archetypes/phase2.py"
+      - "requirements.txt"
+
+jobs:
+  exploratory-fit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Combine and validate 2024–2025 data
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import pandas as pd
+
+          paths = [
+              Path("data/processed/college_2024_phase1.csv"),
+              Path("data/processed/college_2025_phase1.csv"),
+          ]
+          frames = [pd.read_csv(path) for path in paths]
+          expected = list(frames[0].columns)
+          if any(list(frame.columns) != expected for frame in frames[1:]):
+              raise SystemExit("The 2024 and 2025 Phase 1 schemas do not match.")
+          combined = pd.concat(frames, ignore_index=True)
+          combined["season"] = pd.to_numeric(combined["season"], errors="raise").astype(int)
+          if set(combined["season"].unique()) != {2024, 2025}:
+              raise SystemExit(f"Unexpected seasons: {sorted(combined['season'].unique())}")
+          if combined.duplicated(["player_id", "season"]).any():
+              raise SystemExit("Duplicate player_id + season keys found.")
+          if combined["draft_year"].notna().any():
+              print("Approved draft-year labels found; this workflow remains explicitly exploratory.")
+          combined.to_csv("college_2024_2025_combined.csv", index=False)
+          print(f"Validated {len(combined):,} rows, {len(expected)} columns.")
+          print("Draft-year labels present:", int(combined["draft_year"].notna().sum()))
+          PY
+      - name: Build Phase 1 features
+        run: |
+          python scripts/run_phase1.py --input college_2024_2025_combined.csv --out artifacts/phase1_combined
+      - name: Fit exploratory Phase 2 archetypes
+        run: |
+          python scripts/run_phase2.py --input artifacts/phase1_combined/college_features_unscaled.csv --exploratory --out artifacts/phase2_exploratory
+      - name: Upload Phase 1 and Phase 2 artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nba-predict-phase2-exploratory
+          path: |
+            artifacts/phase1_combined/
+            artifacts/phase2_exploratory/
+          if-no-files-found: error
+          retention-days: 30
