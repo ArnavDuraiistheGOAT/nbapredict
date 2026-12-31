@@ -3,3 +3,9 @@ dist
 .DS_Store
 .vercel
 *.log
+
+# Python reconstruction pipeline
+.venv/
+__pycache__/
+*.py[cod]
+outputs/
