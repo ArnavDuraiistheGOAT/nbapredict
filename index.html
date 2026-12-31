@@ -22,7 +22,7 @@
           <div>
             <div class="eyebrow"><span class="eyebrow-line"></span> COMPUTER VISION / BASKETBALL</div>
             <h1>See the play.<br /><em>Rebuild the movement.</em></h1>
-            <p class="hero-copy">Turn a basketball clip into a 2D court replay. Detect players, follow their movement, calibrate the court, and inspect the reconstructed sequence.</p>
+            <p class="hero-copy">Turn a basketball clip into a 2D half-court replay. Estimate up to ten player positions, infer jersey colors, track the ball, and mirror either attacking half into one consistent view.</p>
           </div>
           <div class="hero-stat"><span class="stat-label">PROCESSING</span><strong>ON-DEVICE</strong><span class="stat-caption">Your video stays in this browser.</span></div>
         </section>
@@ -45,10 +45,10 @@
             <div class="guide-panel panel">
               <div class="panel-kicker">RECONSTRUCTION WORKFLOW</div>
               <div class="guide-step"><span>1</span><div><b>Upload footage</b><p>Choose a clip with a reasonably visible court.</p></div></div>
-              <div class="guide-step"><span>2</span><div><b>Calibrate the court</b><p>Mark four court corners in the preview, in order.</p></div></div>
-              <div class="guide-step"><span>3</span><div><b>Run detection</b><p>Find people and the ball across sampled frames.</p></div></div>
+              <div class="guide-step"><span>2</span><div><b>Calibrate the court</b><p>Mark the four outer corners of the full playing surface in order. The half-court mapper uses the center line to choose and mirror the active side.</p></div></div>
+              <div class="guide-step"><span>3</span><div><b>Run detection</b><p>Track up to ten players and the ball at up to 8 sampled frames per second. Jersey colors are estimated from upper-body pixels.</p></div></div>
               <div class="guide-step"><span>4</span><div><b>Review the replay</b><p>Explore tracked movement on a 2D court.</p></div></div>
-              <div class="notice"><b>Prototype note</b><p>Broadcast camera motion, occlusion, and player identity switches can affect tracking. This first version is a reconstruction baseline, not a production tracking system.</p></div>
+              <div class="notice"><b>Prototype note</b><p>Player identity and jersey colors are estimates. Camera cuts, occlusion, motion blur, and similar uniforms can still cause tracking errors.</p></div>
             </div>
           </div>
         </section>
@@ -69,7 +69,7 @@
                 <div><span class="corner-index">03</span><span>Far-right corner</span><i id="point3">WAITING</i></div>
                 <div><span class="corner-index">04</span><span>Far-left corner</span><i id="point4">WAITING</i></div>
               </div>
-              <p class="helper-text">Click the four corners of the same visible court rectangle. The points should outline the playing surface, not the image frame. If the full court is not visible, calibrate the largest clear rectangular court region.</p>
+              <p class="helper-text">For automatic half selection, mark the four outer corners of the full court in this order: near-left, near-right, far-right, far-left. If the full court is not visible, the app cannot reliably infer which physical half is shown.</p>
               <div class="calibration-result" id="calibrationResult"><span class="result-icon">◎</span><span>Calibration is optional. Without it, the replay uses normalized video coordinates.</span></div>
             </div>
           </div>
@@ -78,7 +78,7 @@
         <section class="workspace">
           <div class="section-heading"><span class="step-number">03</span><div><h2>Detection & tracking</h2><p>Sample the clip and build player trajectories locally.</p></div></div>
           <div class="process-panel panel">
-            <div class="process-copy"><div class="panel-kicker">VISION PIPELINE</div><h3>Detect → Track → Reconstruct</h3><p>MediaPipe's object detector runs in your browser. A lightweight centroid tracker associates detections between sampled frames.</p></div>
+            <div class="process-copy"><div class="panel-kicker">VISION PIPELINE</div><h3>Detect → Track → Reconstruct</h3><p>Motion-aware association follows player detections, estimates two jersey-color groups, and maps the active side into a mirrored half-court replay.</p></div>
             <div class="process-controls"><button class="button button-primary" id="processButton" disabled><span>▶</span> RUN RECONSTRUCTION</button><div class="progress-track"><div id="progressBar"></div></div><div class="progress-label"><span id="processStatus">Waiting for video</span><b id="progressPercent">0%</b></div></div>
           </div>
           <div class="metrics-row">
@@ -92,21 +92,17 @@
         <section class="workspace replay-section">
           <div class="section-heading"><span class="step-number">04</span><div><h2>2D play reconstruction</h2><p>Inspect the movement sequence from a top-down view.</p></div></div>
           <div class="replay-panel panel">
-            <div class="replay-toolbar"><div><div class="panel-kicker">TOP-DOWN COURT VIEW</div><div class="replay-subtitle" id="replaySubtitle">Run reconstruction to generate a replay.</div></div><div class="legend"><span><i class="legend-player"></i> TRACKED PLAYER</span><span><i class="legend-ball"></i> BALL</span><span><i class="legend-trail"></i> TRAJECTORY</span></div></div>
+            <div class="replay-toolbar"><div><div class="panel-kicker">TOP-DOWN COURT VIEW</div><div class="replay-subtitle" id="replaySubtitle">Run reconstruction to generate a replay.</div></div><div class="legend"><span><i class="legend-player"></i> PLAYER · JERSEY COLOR</span><span><i class="legend-ball"></i> BALL</span><span><i class="legend-trail"></i> TRAJECTORY</span></div></div>
             <div class="court-container">
-              <svg id="courtSvg" viewBox="0 0 940 500" role="img" aria-label="Animated top-down basketball court with reconstructed player positions">
+              <svg id="courtSvg" viewBox="0 0 940 500" role="img" aria-label="Animated top-down half basketball court with reconstructed player positions">
                 <rect x="0" y="0" width="940" height="500" rx="8" fill="#142b2b"/>
                 <rect x="28" y="28" width="884" height="444" fill="none" stroke="#d9e6d7" stroke-width="2"/>
-                <line x1="470" y1="28" x2="470" y2="472" stroke="#d9e6d7" stroke-width="2"/>
-                <circle cx="470" cy="250" r="61" fill="none" stroke="#d9e6d7" stroke-width="2"/>
                 <rect x="28" y="155" width="190" height="190" fill="none" stroke="#d9e6d7" stroke-width="2"/>
-                <rect x="722" y="155" width="190" height="190" fill="none" stroke="#d9e6d7" stroke-width="2"/>
                 <circle cx="218" cy="250" r="61" fill="none" stroke="#d9e6d7" stroke-width="2"/>
-                <circle cx="722" cy="250" r="61" fill="none" stroke="#d9e6d7" stroke-width="2"/>
-                <path d="M28 85 A170 170 0 0 1 28 415 M912 85 A170 170 0 0 0 912 415" fill="none" stroke="#d9e6d7" stroke-width="2"/>
+                <path d="M28 85 A170 170 0 0 1 28 415" fill="none" stroke="#d9e6d7" stroke-width="2"/>
+                <line x1="912" y1="28" x2="912" y2="472" stroke="#d9e6d7" stroke-width="2"/>
                 <circle cx="78" cy="250" r="7" fill="none" stroke="#e8a45b" stroke-width="3"/>
-                <circle cx="862" cy="250" r="7" fill="none" stroke="#e8a45b" stroke-width="3"/>
-                <text x="470" y="490" text-anchor="middle" fill="#b6c9bb" font-size="11" letter-spacing="3">COURTVISION · RECONSTRUCTED PLAY</text>
+                <text x="470" y="490" text-anchor="middle" fill="#b6c9bb" font-size="11" letter-spacing="3">COURTVISION · MIRRORED HALF-COURT PLAY</text>
               </svg>
               <div class="court-empty" id="courtEmpty"><span>◎</span><b>Awaiting reconstructed movement</b><small>Your 2D replay will appear here after processing.</small></div>
             </div>
