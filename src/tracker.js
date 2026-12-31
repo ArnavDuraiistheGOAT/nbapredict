@@ -19,41 +19,38 @@ export class CentroidTracker {
       }
     }
     candidates.sort((a, b) => a.distance - b.distance);
-    const usedTracks = new Set();
-    const usedDetections = new Set();
+    const matchedTracks = new Set();
+    const matchedDetections = new Set();
 
     for (const candidate of candidates) {
-      if (usedTracks.has(candidate.i) || usedDetections.has(candidate.j)) continue;
+      if (matchedTracks.has(candidate.i) || matchedDetections.has(candidate.j)) continue;
       const track = this.tracks[candidate.i];
       const detection = detections[candidate.j];
       track.x = detection.x;
       track.y = detection.y;
       track.score = detection.score;
       track.missed = 0;
-      track.seen = true;
-      usedTracks.add(candidate.i);
-      usedDetections.add(candidate.j);
+      matchedTracks.add(candidate.i);
+      matchedDetections.add(candidate.j);
     }
 
     for (let j = 0; j < detections.length; j += 1) {
-      if (usedDetections.has(j)) continue;
+      if (matchedDetections.has(j)) continue;
       const detection = detections[j];
+      const newIndex = this.tracks.length;
       this.tracks.push({
         id: this.nextId++,
         kind: detection.kind,
         x: detection.x,
         y: detection.y,
         score: detection.score,
-        missed: 0,
-        seen: true
+        missed: 0
       });
+      matchedTracks.add(newIndex);
     }
 
     for (let i = 0; i < this.tracks.length; i += 1) {
-      if (!usedTracks.has(i) && this.tracks[i].seen) {
-        this.tracks[i].missed += 1;
-        this.tracks[i].seen = false;
-      }
+      if (!matchedTracks.has(i)) this.tracks[i].missed += 1;
     }
 
     this.tracks = this.tracks.filter((track) => track.missed <= MAX_MISSED);
