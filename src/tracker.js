@@ -124,9 +124,11 @@ export function assignTeamColors(frames) {
   }));
   if (!samples.length) return ["#63c8ff", "#f4b45f"];
 
-  let centers = [samples[0].color, samples.reduce((best, item) =>
-    colorDistance(item.color, centers[0]) > colorDistance(best.color, centers[0]) ? item : best
-  , samples[0]).color];
+  const firstCenter = samples[0].color;
+  const secondSample = samples.reduce((best, item) =>
+    colorDistance(item.color, firstCenter) > colorDistance(best.color, firstCenter) ? item : best
+  , samples[0]);
+  let centers = [firstCenter, secondSample.color];
   if (samples.length === 1) centers = [samples[0].color, samples[0].color];
 
   for (let iteration = 0; iteration < 8; iteration += 1) {
