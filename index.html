@@ -1,47 +1,126 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Full college basketball player bank and draft-slot projection demo.">
-<title>NBA Predict | Player Bank</title>
-<style>
-:root{color-scheme:dark;--bg:#080d18;--panel:#111a2b;--panel2:#162238;--line:#263650;--muted:#9aaac1;--text:#f4f7fb;--blue:#78a9ff;--cyan:#67e2d0;--amber:#f4c66a}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% -10%,#1b3154 0,transparent 42%),var(--bg);color:var(--text);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
-.wrap{max-width:1320px;margin:auto;padding:30px 20px 60px}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:30px}.brand{font-weight:850;letter-spacing:.12em;font-size:13px}.brand span{color:var(--cyan)}.tag{border:1px solid var(--line);border-radius:999px;padding:7px 12px;color:var(--muted);font-size:11px}
-.hero{max-width:800px;margin-bottom:22px}.eyebrow{color:var(--cyan);font-size:11px;letter-spacing:.18em;font-weight:800;text-transform:uppercase}.hero h1{font-size:clamp(34px,5vw,54px);line-height:1.05;letter-spacing:-.045em;margin:10px 0}.hero p{color:var(--muted);max-width:700px;font-size:15px}
-.notice{padding:12px 15px;border:1px solid #715c31;background:#241e13;border-radius:12px;color:#ead6a8;font-size:12px;margin:18px 0 24px}
-.layout{display:grid;grid-template-columns:minmax(280px,.85fr) minmax(0,1.5fr);gap:16px;align-items:start}.panel{background:linear-gradient(160deg,#142039,#0f1728);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 18px 50px #0002}.panel h2{font-size:17px;margin:0 0 4px}.sub{color:var(--muted);font-size:12px;margin:0 0 14px}
-.searchrow{display:grid;grid-template-columns:1fr auto;gap:8px;margin:12px 0}input,select{width:100%;background:#0a1221;border:1px solid #2b3b56;border-radius:9px;color:var(--text);padding:10px 11px;font:inherit;outline:none}input:focus,select:focus{border-color:var(--blue)}button{font:inherit;cursor:pointer}.filterrow{display:flex;gap:8px;margin-bottom:10px}.filterrow select{flex:1;min-width:0}
-.count{font-size:11px;color:var(--muted);margin:8px 0}.playerlist{display:grid;gap:6px;max-height:650px;overflow:auto;padding-right:3px}.player{width:100%;text-align:left;display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid transparent;border-radius:10px;background:#0c1525;color:var(--text);padding:10px 11px}.player:hover,.player.active{border-color:#5d8ed9;background:#172640}.player strong{display:block;font-size:13px}.player small{color:var(--muted);font-size:11px}.pill{white-space:nowrap;font-size:10px;color:#b8c9e2;border:1px solid #344762;border-radius:99px;padding:3px 7px}
-.profilehead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.profilehead h2{font-size:24px;letter-spacing:-.03em}.muted{color:var(--muted)}.estimate{margin:16px 0;padding:16px;border:1px solid #31516d;border-radius:13px;background:linear-gradient(120deg,#142a43,#102334)}.estimate .label{color:var(--cyan);font-size:10px;letter-spacing:.15em;font-weight:800}.big{font-size:52px;font-weight:850;letter-spacing:-.06em;line-height:1.1;margin-top:5px}.big small{font-size:14px;letter-spacing:0;color:var(--muted)}.estimate p{font-size:12px;color:var(--muted);margin:6px 0 0}
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:15px 0}.stat{padding:11px;background:#0b1424;border:1px solid #24334b;border-radius:10px;min-width:0}.stat b{display:block;font-size:16px;overflow-wrap:anywhere}.stat span{display:block;color:var(--muted);font-size:10px}.sectiontitle{margin:20px 0 9px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#c4d2e6}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.metric{padding:9px;background:#0b1424;border:1px solid #24334b;border-radius:9px}.metric span{display:block;color:var(--muted);font-size:10px}.metric b{font-size:13px}.fine{font-size:11px;color:var(--muted);margin-top:13px}.empty{color:var(--muted);padding:22px;text-align:center;font-size:13px}.footer{margin-top:24px;color:var(--muted);font-size:11px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}a{color:var(--blue);text-decoration:none}
-@media(max-width:850px){.layout{grid-template-columns:1fr}.playerlist{max-height:360px}}@media(max-width:500px){.wrap{padding:20px 12px}.grid,.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.panel{padding:14px}.tag{display:none}}
-</style>
-</head>
-<body><main class="wrap">
-<header class="top"><div class="brand">NBA <span>PREDICT</span> / PLAYER BANK</div><div class="tag">COLLEGE PROFILES · 2024–2025</div></header>
-<section class="hero"><div class="eyebrow">Prospect database · browser inference</div><h1>Every player. One scouting workspace.</h1><p>Search the available 2024 and 2025 college player-season database. Select any player to inspect their profile and get the model's estimated draft slot.</p></section>
-<div class="notice"><b>Important model limitation.</b> The draft-slot model was trained only on verified 2024 drafted prospects and evaluated on 2025 drafted prospects. Estimates for players outside that drafted-player sample are extrapolations, not validated draft forecasts. The 2025 holdout did not outperform a median-pick baseline. This is not an NBA career, role, or player-quality prediction.</div>
-<div class="layout">
-<aside class="panel"><h2>Player bank</h2><p class="sub">Search by player, school, or season.</p>
-<div class="searchrow"><input id="search" type="search" placeholder="Search players or schools…" autocomplete="off"></div>
-<div class="filterrow"><select id="season"><option value="all">All seasons</option><option value="2024">2024</option><option value="2025">2025</option></select><select id="draft"><option value="all">All players</option><option value="drafted">Drafted only</option><option value="undrafted">No matched draft record</option></select></div>
-<div class="count" id="count">Loading player bank…</div><div class="playerlist" id="playerlist"><div class="empty">Loading profiles…</div></div>
-</aside>
-<section class="panel" id="profile"><div class="empty">Select a player from the bank to open their scouting profile.</div></section>
-</div>
-<footer class="footer"><span>NBA Predict · College player bank</span><span><a href="https://github.com/ArnavDuraiistheGOAT/nbapredict" target="_blank" rel="noreferrer">Source code ↗</a> · <a href="https://github.com/ArnavDuraiistheGOAT/nbapredict/blob/main/reports/demo_training_metrics.json" target="_blank" rel="noreferrer">Validation metrics ↗</a></span></footer>
-</main>
-<script>
-const LABELS={usg_pct:"Usage rate",ast_pct:"Assist rate",tov_pct:"Turnover rate",three_pa_rate:"3PA rate",rim_att_rate:"Rim attempt rate",ft_rate:"Free-throw rate",ft_pct:"Free-throw %",stl_pct:"Steal rate",blk_pct:"Block rate",oreb_pct:"Offensive rebound rate",dreb_pct:"Defensive rebound rate",bpm:"Box plus/minus",obpm:"Offensive BPM",dbpm:"Defensive BPM",height_in:"Height (in)",minutes_per_game:"Minutes per game",games:"Games played"};
-const PERCENT=new Set(["usg_pct","ast_pct","tov_pct","three_pa_rate","rim_att_rate","ft_rate","ft_pct","stl_pct","blk_pct","oreb_pct","dreb_pct"]);
-let model,players=[],selected=null;
-const $=id=>document.getElementById(id);
-function fmt(v){return v===null||v===undefined||!Number.isFinite(Number(v))?"—":String(Number(Number(v).toFixed(3)));}
-function estimate(p){const row=model.features.map(f=>p[f]===null||p[f]===undefined||!Number.isFinite(Number(p[f]))?model.imputer_medians[model.features.indexOf(f)]:Number(p[f]));for(const idx of model.missing_indicator_features||[])row.push(p[model.features[idx]]===null||p[model.features[idx]]===undefined?1:0);let total=0;for(const t of model.trees){let n=0;while(t.left[n]!==-1){const f=t.feature[n];n=row[f]<=t.threshold[n]?t.left[n]:t.right[n];}total+=t.value[n];}return Math.max(1,Math.min(60,Math.expm1(total/model.trees.length)));}
-function renderList(){const q=$("search").value.trim().toLowerCase(),season=$("season").value,draft=$("draft").value;const found=players.filter(p=>(season==="all"||String(p.season)===season)&&(draft==="all"||(draft==="drafted"&&p.actual_pick)||(draft==="undrafted"&&!p.actual_pick))&&(!q||(p.name+" "+p.school+" "+p.season+" "+p.class_year).toLowerCase().includes(q)));$("count").textContent=found.length.toLocaleString()+" of "+players.length.toLocaleString()+" player-seasons";$("playerlist").innerHTML=found.slice(0,500).map(p=>'<button class="player '+(selected&&selected.player_id===p.player_id&&selected.season===p.season?'active':'')+'" data-id="'+p.player_id+'" data-season="'+p.season+'"><span><strong>'+escapeHtml(p.name)+'</strong><small>'+escapeHtml(p.school)+' · '+p.season+' · '+escapeHtml(p.class_year||"Class n/a")+'</small></span><span class="pill">'+(p.actual_pick?'Drafted #'+p.actual_pick:'Profile')+'</span></button>').join("")||'<div class="empty">No matching players found.</div>';document.querySelectorAll(".player").forEach(b=>b.addEventListener("click",()=>{const p=players.find(x=>x.player_id===b.dataset.id&&String(x.season)===b.dataset.season);if(p)selectPlayer(p);}));}
-function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-function selectPlayer(p){selected=p;renderList();const pred=estimate(p),drafted=!!p.actual_pick;const stats=model.features.map(k=>'<div class="metric"><span>'+LABELS[k]+'</span><b>'+fmt(p[k])+(PERCENT.has(k)?"":"")+'</b></div>').join("");$("profile").innerHTML='<div class="profilehead"><div><div class="eyebrow">Player scouting profile</div><h2>'+escapeHtml(p.name)+'</h2><div class="muted">'+escapeHtml(p.school)+' · '+p.season+' season · '+escapeHtml(p.class_year||"Class unavailable")+'</div></div><span class="pill">'+(drafted?"Verified draft match":"College database")+'</span></div><div class="estimate"><div class="label">MODEL DRAFT-SLOT ESTIMATE</div><div class="big">#'+Math.round(pred)+' <small>overall pick</small></div><p>Raw estimate: '+pred.toFixed(1)+'. Lower number means earlier selection. This is a model output, not a confidence interval.</p></div><div class="grid"><div class="stat"><b>'+fmt(p.minutes_per_game)+'</b><span>Minutes per game</span></div><div class="stat"><b>'+fmt(p.games)+'</b><span>Games played</span></div><div class="stat"><b>'+fmt(p.height_in)+'</b><span>Height (inches)</span></div></div><div class="sectiontitle">College performance profile</div><div class="metrics">'+stats+'</div><div class="sectiontitle">Draft reference</div><div class="fine">'+(drafted?'Matched historical record: '+escapeHtml(p.draft_name||p.name)+' was selected at pick #'+p.actual_pick+' in the '+p.draft_year+' NBA Draft. Model estimate differs from actual by '+Math.abs(pred-p.actual_pick).toFixed(1)+' pick slots.':'No verified draft record is attached to this player-season. The estimate is an out-of-sample extrapolation from the drafted-player training cohort.')+'</div><div class="fine">Model: '+escapeHtml(model.model)+' · Training cohort: '+model.training_year+' · Features: '+model.features.length+' · Player-season ID: '+escapeHtml(p.player_id)+'</div>';}
-async function init(){try{const [m,d]=await Promise.all([fetch("./site/data/model.json").then(r=>{if(!r.ok)throw Error("Model file missing");return r.json();}),fetch("./site/data/players.json").then(r=>{if(!r.ok)throw Error("Player bank file missing");return r.json();})]);model=m;players=d.players||[];$("search").addEventListener("input",renderList);$("season").addEventListener("change",renderList);$("draft").addEventListener("change",renderList);renderList();$("count").textContent=players.length.toLocaleString()+" player-seasons loaded · "+(d.seasons||[]).join(", ");}catch(e){$("count").textContent="Could not load player bank: "+e.message;$("playerlist").innerHTML='<div class="empty">Data files have not been generated yet. Check the training workflow.</div>';}}
-init();
-</script></body></html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#080d17" />
+    <meta name="description" content="Reconstruct basketball footage as a 2D court animation with browser-based computer vision." />
+    <title>CourtVision — Play Reconstruction Lab</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="CourtVision home">
+          <span class="brand-mark">CV</span>
+          <span>COURTVISION<span class="brand-sub">RECONSTRUCTION LAB</span></span>
+        </a>
+        <div class="topbar-right"><span class="status-dot"></span><span>LOCAL PROCESSING</span><span class="version">BETA 0.1</span></div>
+      </header>
+
+      <main>
+        <section class="hero">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-line"></span> COMPUTER VISION / BASKETBALL</div>
+            <h1>See the play.<br /><em>Rebuild the movement.</em></h1>
+            <p class="hero-copy">Turn a basketball clip into a 2D court replay. Detect players, follow their movement, calibrate the court, and inspect the reconstructed sequence.</p>
+          </div>
+          <div class="hero-stat"><span class="stat-label">PROCESSING</span><strong>ON-DEVICE</strong><span class="stat-caption">Your video stays in this browser.</span></div>
+        </section>
+
+        <section class="workspace">
+          <div class="section-heading"><span class="step-number">01</span><div><h2>Source footage</h2><p>Upload a short clip to begin reconstruction.</p></div></div>
+          <div class="source-grid">
+            <div class="upload-panel panel">
+              <div class="panel-kicker">VIDEO INPUT</div>
+              <label class="dropzone" id="dropzone" for="videoInput">
+                <span class="upload-icon">↑</span>
+                <strong id="uploadTitle">Drop a video here</strong>
+                <span id="uploadHint">or click to browse · MP4, WebM, MOV</span>
+                <span class="file-pill" id="fileName">NO FILE SELECTED</span>
+              </label>
+              <input id="videoInput" type="file" accept="video/*" hidden />
+              <div class="video-meta"><span>DURATION <b id="durationValue">—</b></span><span>RESOLUTION <b id="resolutionValue">—</b></span></div>
+              <video id="sourceVideo" controls muted playsinline></video>
+            </div>
+            <div class="guide-panel panel">
+              <div class="panel-kicker">RECONSTRUCTION WORKFLOW</div>
+              <div class="guide-step"><span>1</span><div><b>Upload footage</b><p>Choose a clip with a reasonably visible court.</p></div></div>
+              <div class="guide-step"><span>2</span><div><b>Calibrate the court</b><p>Mark four court corners in the preview, in order.</p></div></div>
+              <div class="guide-step"><span>3</span><div><b>Run detection</b><p>Find people and the ball across sampled frames.</p></div></div>
+              <div class="guide-step"><span>4</span><div><b>Review the replay</b><p>Explore tracked movement on a 2D court.</p></div></div>
+              <div class="notice"><b>Prototype note</b><p>Broadcast camera motion, occlusion, and player identity switches can affect tracking. This first version is a reconstruction baseline, not a production tracking system.</p></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="workspace calibration-section">
+          <div class="section-heading"><span class="step-number">02</span><div><h2>Court calibration</h2><p>Map the visible playing surface to a top-down court.</p></div></div>
+          <div class="calibration-grid panel">
+            <div class="calibration-preview">
+              <div class="panel-kicker">SELECT FOUR CORNERS</div>
+              <div class="canvas-wrap"><canvas id="calibrationCanvas" width="640" height="360" aria-label="Click four visible court corners"></canvas><div class="canvas-empty" id="canvasEmpty">Upload a video to load its calibration frame.</div></div>
+              <div class="calibration-actions"><span id="calibrationStatus">0 / 4 points selected</span><button class="button button-quiet" id="undoPoint" disabled>UNDO POINT</button><button class="button button-quiet" id="clearPoints" disabled>CLEAR</button></div>
+            </div>
+            <div class="calibration-instructions">
+              <div class="panel-kicker">POINT ORDER</div>
+              <div class="corner-list">
+                <div><span class="corner-index">01</span><span>Near-left corner</span><i id="point1">WAITING</i></div>
+                <div><span class="corner-index">02</span><span>Near-right corner</span><i id="point2">WAITING</i></div>
+                <div><span class="corner-index">03</span><span>Far-right corner</span><i id="point3">WAITING</i></div>
+                <div><span class="corner-index">04</span><span>Far-left corner</span><i id="point4">WAITING</i></div>
+              </div>
+              <p class="helper-text">Click the four corners of the same visible court rectangle. The points should outline the playing surface, not the image frame. If the full court is not visible, calibrate the largest clear rectangular court region.</p>
+              <div class="calibration-result" id="calibrationResult"><span class="result-icon">◎</span><span>Calibration is optional. Without it, the replay uses normalized video coordinates.</span></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="workspace">
+          <div class="section-heading"><span class="step-number">03</span><div><h2>Detection & tracking</h2><p>Sample the clip and build player trajectories locally.</p></div></div>
+          <div class="process-panel panel">
+            <div class="process-copy"><div class="panel-kicker">VISION PIPELINE</div><h3>Detect → Track → Reconstruct</h3><p>MediaPipe's object detector runs in your browser. A lightweight centroid tracker associates detections between sampled frames.</p></div>
+            <div class="process-controls"><button class="button button-primary" id="processButton" disabled><span>▶</span> RUN RECONSTRUCTION</button><div class="progress-track"><div id="progressBar"></div></div><div class="progress-label"><span id="processStatus">Waiting for video</span><b id="progressPercent">0%</b></div></div>
+          </div>
+          <div class="metrics-row">
+            <div class="metric panel"><span>FRAMES ANALYZED</span><strong id="framesMetric">—</strong></div>
+            <div class="metric panel"><span>PLAYER TRACKS</span><strong id="playersMetric">—</strong></div>
+            <div class="metric panel"><span>BALL DETECTIONS</span><strong id="ballMetric">—</strong></div>
+            <div class="metric panel"><span>SAMPLING RATE</span><strong id="samplingMetric">—</strong></div>
+          </div>
+        </section>
+
+        <section class="workspace replay-section">
+          <div class="section-heading"><span class="step-number">04</span><div><h2>2D play reconstruction</h2><p>Inspect the movement sequence from a top-down view.</p></div></div>
+          <div class="replay-panel panel">
+            <div class="replay-toolbar"><div><div class="panel-kicker">TOP-DOWN COURT VIEW</div><div class="replay-subtitle" id="replaySubtitle">Run reconstruction to generate a replay.</div></div><div class="legend"><span><i class="legend-player"></i> TRACKED PLAYER</span><span><i class="legend-ball"></i> BALL</span><span><i class="legend-trail"></i> TRAJECTORY</span></div></div>
+            <div class="court-container">
+              <svg id="courtSvg" viewBox="0 0 940 500" role="img" aria-label="Animated top-down basketball court with reconstructed player positions">
+                <rect x="0" y="0" width="940" height="500" rx="8" fill="#142b2b"/>
+                <rect x="28" y="28" width="884" height="444" fill="none" stroke="#d9e6d7" stroke-width="2"/>
+                <line x1="470" y1="28" x2="470" y2="472" stroke="#d9e6d7" stroke-width="2"/>
+                <circle cx="470" cy="250" r="61" fill="none" stroke="#d9e6d7" stroke-width="2"/>
+                <rect x="28" y="155" width="190" height="190" fill="none" stroke="#d9e6d7" stroke-width="2"/>
+                <rect x="722" y="155" width="190" height="190" fill="none" stroke="#d9e6d7" stroke-width="2"/>
+                <circle cx="218" cy="250" r="61" fill="none" stroke="#d9e6d7" stroke-width="2"/>
+                <circle cx="722" cy="250" r="61" fill="none" stroke="#d9e6d7" stroke-width="2"/>
+                <path d="M28 85 A170 170 0 0 1 28 415 M912 85 A170 170 0 0 0 912 415" fill="none" stroke="#d9e6d7" stroke-width="2"/>
+                <circle cx="78" cy="250" r="7" fill="none" stroke="#e8a45b" stroke-width="3"/>
+                <circle cx="862" cy="250" r="7" fill="none" stroke="#e8a45b" stroke-width="3"/>
+                <text x="470" y="490" text-anchor="middle" fill="#b6c9bb" font-size="11" letter-spacing="3">COURTVISION · RECONSTRUCTED PLAY</text>
+              </svg>
+              <div class="court-empty" id="courtEmpty"><span>◎</span><b>Awaiting reconstructed movement</b><small>Your 2D replay will appear here after processing.</small></div>
+            </div>
+            <div class="replay-controls">
+              <button class="play-button" id="playButton" disabled aria-label="Play replay">▶</button>
+              <div class="timeline-wrap"><input id="timeline" type="range" min="0" max="0" value="0" disabled /><div class="timeline-labels"><span id="currentTime">00:00.0</span><span id="totalTime">00:00.0</span></div></div>
+              <button class="button button-quiet export-button" id="exportButton" disabled>↓ EXPORT CSV</button>
+            </div>
+          </div>
+          <p class="disclaimer">Positions are estimates derived from sampled video frames. A 2D court mapping is only meaningful when the selected calibration points correspond to the same planar court surface.</p>
+        </section>
+      </main>
+      <footer><span>COURTVISION / RECONSTRUCTION LAB</span><span>BUILT FOR EXPLORATION · VIDEO PROCESSED LOCALLY</span></footer>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

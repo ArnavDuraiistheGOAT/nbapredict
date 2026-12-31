@@ -1,6 +1,0 @@
-{
-  "status": "trained",
-  "selected_model": "extra_trees",
-  "training_rows": 43,
-  "holdout_rows": 46
-}
