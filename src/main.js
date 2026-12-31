@@ -22,6 +22,9 @@ let homography = null;
 let activeHalf = "left";
 let duration = 0;
 let frameTimer = null;
+let animationRequest = null;
+let playbackStartedAt = 0;
+let playbackStartTime = 0;
 let currentFrameIndex = 0;
 let processing = false;
 
@@ -254,7 +257,7 @@ function renderFrame(index) {
   if (!frames.length) return;
   currentFrameIndex = Math.max(0, Math.min(frames.length - 1, index));
   timeline.value = String(currentFrameIndex);
-  renderCourt(courtSvg, frames, currentFrameIndex, homography, projectPoint, activeHalf);
+  renderCourt(courtSvg, frames, frames[currentFrameIndex].time, homography, projectPoint, activeHalf);
   $("currentTime").textContent = formatTime(frames[currentFrameIndex].time);
   $("totalTime").textContent = formatTime(frames[frames.length - 1].time);
 }
@@ -266,25 +269,45 @@ timeline.addEventListener("input", () => {
 
 function stopReplay() {
   if (frameTimer) window.clearInterval(frameTimer);
+  if (animationRequest) window.cancelAnimationFrame(animationRequest);
   frameTimer = null;
+  animationRequest = null;
   playButton.textContent = "▶";
 }
 
 playButton.addEventListener("click", () => {
   if (!frames.length) return;
-  if (frameTimer) {
+  if (frameTimer || animationRequest) {
     stopReplay();
     return;
   }
   if (currentFrameIndex >= frames.length - 1) renderFrame(0);
   playButton.textContent = "Ⅱ";
-  frameTimer = window.setInterval(() => {
-    if (currentFrameIndex >= frames.length - 1) {
+  playbackStartTime = frames[currentFrameIndex].time;
+  playbackStartedAt = performance.now();
+  const animate = (now) => {
+    const elapsed = (now - playbackStartedAt) / 1000;
+    const targetTime = playbackStartTime + elapsed;
+    const finalTime = frames[frames.length - 1].time;
+    if (targetTime >= finalTime) {
+      renderFrame(frames.length - 1);
       stopReplay();
       return;
     }
-    renderFrame(currentFrameIndex + 1);
-  }, 125);
+    let low = 0, high = frames.length - 1;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (frames[mid].time < targetTime) low = mid + 1;
+      else high = mid;
+    }
+    currentFrameIndex = Math.max(0, low);
+    timeline.value = String(currentFrameIndex);
+    renderCourt(courtSvg, frames, targetTime, homography, projectPoint, activeHalf);
+    $("currentTime").textContent = formatTime(targetTime);
+    $("totalTime").textContent = formatTime(finalTime);
+    animationRequest = window.requestAnimationFrame(animate);
+  };
+  animationRequest = window.requestAnimationFrame(animate);
 });
 
 $("exportButton").addEventListener("click", () => {
