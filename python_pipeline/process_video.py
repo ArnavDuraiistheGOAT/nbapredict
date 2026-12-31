@@ -99,47 +99,45 @@ def torso_feature(frame: np.ndarray, box: np.ndarray) -> np.ndarray:
 
 
 def classify_teams(features_by_track: dict[int, list[np.ndarray]]) -> dict[int, int]:
+    """Keep the two largest jersey-color groups; a smaller third group is likely officials."""
     ids, vectors = [], []
     for track_id, values in features_by_track.items():
         if values:
             ids.append(track_id)
             vectors.append(np.median(np.asarray(values), axis=0))
-    if len(vectors) < 2:
+
+    if len(vectors) < 3:
         return {track_id: 0 for track_id in ids}
+
     data = np.asarray(vectors, dtype=np.float32)
-    # Hue is circular; represent it with sine/cosine before clustering.
     hue = data[:, 0] * (2 * np.pi / 180.0)
-    samples = np.column_stack([np.sin(hue), np.cos(hue), data[:, 1] / 255.0,
-                               data[:, 2] / 255.0]).astype(np.float32)
-    clusters = min(2, len(samples))
-    model = KMeans(n_clusters=clusters, random_state=7, n_init=10)
-    labels = model.fit_predict(samples)
-    return {track_id: int(label) for track_id, label in zip(ids, labels)}
+    samples = np.column_stack([
+        np.sin(hue), np.cos(hue), data[:, 1] / 255.0, data[:, 2] / 255.0
+    ]).astype(np.float32)
+
+    cluster_count = 3 if len(samples) >= 6 else 2
+    labels = KMeans(n_clusters=cluster_count, random_state=7, n_init=10).fit_predict(samples)
+    counts = np.bincount(labels, minlength=cluster_count)
+    team_clusters = np.argsort(counts)[-2:]
+    cluster_to_team = {int(cluster): team for team, cluster in enumerate(team_clusters)}
+    return {
+        track_id: cluster_to_team[int(label)]
+        for track_id, label in zip(ids, labels)
+        if int(label) in cluster_to_team
+    }
 
 
-def draw_track_map(court_base: np.ndarray, tracks: list[dict], trails: dict[int, list[tuple[int, int]]],
-                   team_by_id: dict[int, int]) -> np.ndarray:
-    canvas = court_base.copy()
-    for track_id, trail in trails.items():
-        if len(trail) > 1:
-            cv2.polylines(canvas, [np.asarray(trail, dtype=np.int32)], False,
-                          (165, 175, 190), 2, cv2.LINE_AA)
+def draw_track_map(tracks: list[dict], team_by_id: dict[int, int]) -> np.ndarray:
+    """Minimal 2D view: only player circles, without court markings or movement trails."""
+    canvas = np.full((COURT_H, COURT_W, 3), (30, 35, 40), dtype=np.uint8)
     for item in tracks:
-        point = item["court"]
-        if point is None:
+        if item["kind"] != "player" or item["id"] not in team_by_id:
             continue
-        x, y = point
-        if item["kind"] == "ball":
-            cv2.circle(canvas, (x, y), 8, BALL_COLOR, -1, cv2.LINE_AA)
-            cv2.putText(canvas, "BALL", (x + 10, y - 8),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.42, (255, 255, 255), 1)
-        else:
-            team = team_by_id.get(item["id"], 0)
-            color = TEAM_PALETTE[team % len(TEAM_PALETTE)]
-            cv2.circle(canvas, (x, y), 10, color, -1, cv2.LINE_AA)
-            cv2.circle(canvas, (x, y), 10, (255, 255, 255), 1, cv2.LINE_AA)
-            cv2.putText(canvas, f"P{item['id']}", (x + 12, y - 8),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.42, (255, 255, 255), 1)
+        if item["court"] is None:
+            continue
+        x, y = item["court"]
+        color = TEAM_PALETTE[team_by_id[item["id"]] % len(TEAM_PALETTE)]
+        cv2.circle(canvas, (x, y), 11, color, -1, cv2.LINE_AA)
     return canvas
 
 
@@ -218,13 +216,11 @@ def main() -> None:
     print(f"\nFinished detection on {frame_index} frames.")
 
     team_by_id = classify_teams(features_by_track)
-    court_base = make_court_template()
     output_video = args.output / f"{args.video.stem}_courtvision.mp4"
     csv_path = args.output / f"{args.video.stem}_tracks.csv"
     cap = cv2.VideoCapture(str(args.video))
     writer = cv2.VideoWriter(str(output_video), cv2.VideoWriter_fourcc(*"mp4v"),
                              fps, (width + COURT_W, max(height, COURT_H)))
-    trails: dict[int, list[tuple[int, int]]] = defaultdict(list)
     with csv_path.open("w", newline="") as file:
         csv_writer = csv.writer(file)
         csv_writer.writerow(["frame", "time_seconds", "track_id", "object_type",
@@ -236,21 +232,20 @@ def main() -> None:
                 break
             items = detections_by_frame[index]
             for item in items:
+                # The minimap and annotated source show only the two player jersey groups.
+                if item["kind"] != "player" or item["id"] not in team_by_id:
+                    continue
                 x1, y1, x2, y2 = item["box"].astype(int)
-                color = BALL_COLOR if item["kind"] == "ball" else TEAM_PALETTE[
-                    team_by_id.get(item["id"], 0) % len(TEAM_PALETTE)]
+                color = TEAM_PALETTE[team_by_id[item["id"]] % len(TEAM_PALETTE)]
                 cv2.rectangle(original, (x1, y1), (x2, y2), color, 2)
-                label = "BALL" if item["kind"] == "ball" else f"P{item['id']}"
+                label = f"P{item['id']}"
                 cv2.putText(original, label, (x1, max(18, y1 - 6)),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 2)
-                if item["id"] >= 0 and item["court"] is not None:
-                    trails[item["id"]].append(item["court"])
-                    trails[item["id"]] = trails[item["id"]][-35:]
                 point = item["court"]
                 csv_writer.writerow([index, f"{index / fps:.3f}", item["id"], item["kind"],
                                      team_by_id.get(item["id"], "") if item["kind"] == "player" else "",
                                      point[0], point[1], f"{item['confidence']:.4f}"])
-            minimap = draw_track_map(court_base, items, trails, team_by_id)
+            minimap = draw_track_map(items, team_by_id)
             panel_h = max(height, COURT_H)
             left = cv2.resize(original, (width, panel_h), interpolation=cv2.INTER_AREA)
             right = cv2.resize(minimap, (COURT_W, panel_h), interpolation=cv2.INTER_AREA)
