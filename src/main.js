@@ -1,8 +1,8 @@
 import "./style.css";
 import { createDetector, detectObjects } from "./vision.js";
-import { CentroidTracker } from "./tracker.js";
+import { CentroidTracker, assignTeamColors } from "./tracker.js";
 import { calculateHomography, projectPoint } from "./homography.js";
-import { renderCourt, toCourtPoint } from "./court.js";
+import { detectActiveHalf, renderCourt, toCourtPoint } from "./court.js";
 
 const $ = (id) => document.getElementById(id);
 const videoInput = $("videoInput");
@@ -19,6 +19,7 @@ let videoUrl = null;
 let detector = null;
 let frames = [];
 let homography = null;
+let activeHalf = "left";
 let duration = 0;
 let frameTimer = null;
 let currentFrameIndex = 0;
@@ -200,7 +201,7 @@ processButton.addEventListener("click", async () => {
   const context = canvas.getContext("2d", { willReadFrequently: false });
   try {
     if (!detector) detector = await createDetector(setStatus);
-    const sampleCount = Math.max(2, Math.min(180, Math.ceil(duration * 4)));
+    const sampleCount = Math.max(2, Math.min(360, Math.ceil(duration * 8)));
     const interval = duration / sampleCount;
     for (let index = 0; index < sampleCount; index += 1) {
       const timestamp = Math.min(duration - 0.03, index * interval);
@@ -215,6 +216,8 @@ processButton.addEventListener("click", async () => {
       setStatus(`Analyzing frame ${index + 1} of ${sampleCount}`);
       if (index % 3 === 0) await new Promise((resolve) => window.setTimeout(resolve, 0));
     }
+    const teamColors = assignTeamColors(frames);
+    activeHalf = detectActiveHalf(frames, homography, projectPoint);
     const playerIds = new Set();
     let ballCount = 0;
     for (const frame of frames) {
@@ -227,7 +230,7 @@ processButton.addEventListener("click", async () => {
     $("playersMetric").textContent = String(playerIds.size);
     $("ballMetric").textContent = String(ballCount);
     $("samplingMetric").textContent = `${(frames.length / duration).toFixed(1)} FPS`;
-    $("replaySubtitle").textContent = `${frames.length} sampled frames · ${playerIds.size} player tracks · ${homography ? "court calibrated" : "uncalibrated view"}`;
+    $("replaySubtitle").textContent = `${frames.length} sampled frames · ${playerIds.size} player tracks · ${activeHalf} half mirrored · jersey teams ${teamColors.map((color) => color.toUpperCase()).join(" / ")}`;
     timeline.max = String(frames.length - 1);
     timeline.value = "0";
     timeline.disabled = false;
@@ -251,7 +254,7 @@ function renderFrame(index) {
   if (!frames.length) return;
   currentFrameIndex = Math.max(0, Math.min(frames.length - 1, index));
   timeline.value = String(currentFrameIndex);
-  renderCourt(courtSvg, frames, currentFrameIndex, homography, projectPoint);
+  renderCourt(courtSvg, frames, currentFrameIndex, homography, projectPoint, activeHalf);
   $("currentTime").textContent = formatTime(frames[currentFrameIndex].time);
   $("totalTime").textContent = formatTime(frames[frames.length - 1].time);
 }
@@ -281,7 +284,7 @@ playButton.addEventListener("click", () => {
       return;
     }
     renderFrame(currentFrameIndex + 1);
-  }, 180);
+  }, 125);
 });
 
 $("exportButton").addEventListener("click", () => {
@@ -289,7 +292,7 @@ $("exportButton").addEventListener("click", () => {
   const rows = ["frame,time_seconds,track_id,object_type,x_normalized,y_normalized,confidence"];
   for (let i = 0; i < frames.length; i += 1) {
     for (const track of frames[i].tracks) {
-      const point = toCourtPoint(track, homography, projectPoint);
+      const point = toCourtPoint(track, homography, projectPoint, activeHalf);
       rows.push([i, frames[i].time.toFixed(3), track.id, track.kind, point.x.toFixed(6), point.y.toFixed(6), track.score.toFixed(4)].join(","));
     }
   }
